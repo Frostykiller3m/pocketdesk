@@ -3,7 +3,17 @@ import type { Db } from "../db/client";
 import { auditLogs, sessions } from "../db/schema";
 
 export type AuditAction =
-  "auth.sign_in" | "auth.sign_out" | "auth.sessions_revoked" | "auth.user_created";
+  | "auth.sign_in"
+  | "auth.sign_out"
+  | "auth.sessions_revoked"
+  | "auth.user_created"
+  | "workspace.created"
+  | "workspace.started"
+  | "workspace.stopped"
+  | "workspace.deleted"
+  | "workspace.start_failed"
+  | "workspace.idle_stopped"
+  | "workspace.max_runtime_stopped";
 
 export async function recordAudit(
   db: Db,

@@ -1,0 +1,79 @@
+import { z } from "zod";
+
+export const TemplateInfo = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string(),
+  kind: z.enum(["code", "desktop"]),
+  uiPort: z.number().int(),
+  limits: z.object({ cpus: z.number(), memoryMb: z.number(), diskGb: z.number() }),
+});
+export type TemplateInfo = z.infer<typeof TemplateInfo>;
+
+const StartResult = z.object({
+  workspaceId: z.string(),
+  containerId: z.string(),
+  runtime: z.enum(["runsc", "runc"]),
+  upstream: z.string(),
+});
+export type StartResult = z.infer<typeof StartResult>;
+
+const StatusResult = z.object({
+  workspaceId: z.string(),
+  state: z.enum(["running", "stopped", "missing"]),
+});
+export type RuntimeState = z.infer<typeof StatusResult>["state"];
+
+/** What the web app needs from the worker. A fake implements it in tests. */
+export interface WorkerApi {
+  templates(): Promise<TemplateInfo[]>;
+  start(workspaceId: string, body: { ownerId: string; template: string }): Promise<StartResult>;
+  stop(workspaceId: string): Promise<void>;
+  status(workspaceId: string): Promise<RuntimeState>;
+}
+
+export class WorkerError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export class HttpWorkerClient implements WorkerApi {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly token: string,
+    private readonly timeoutMs = 60_000,
+  ) {}
+
+  private async call(method: string, path: string, body?: unknown): Promise<unknown> {
+    const res = await fetch(new URL(path, this.baseUrl), {
+      method,
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(this.timeoutMs),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new WorkerError(`worker ${method} ${path} -> ${res.status}`, res.status);
+    return res.status === 204 ? undefined : res.json();
+  }
+
+  async templates() {
+    const data = (await this.call("GET", "/v1/templates")) as { templates: unknown };
+    return z.array(TemplateInfo).parse(data.templates);
+  }
+  async start(workspaceId: string, body: { ownerId: string; template: string }) {
+    return StartResult.parse(await this.call("POST", `/v1/workspaces/${workspaceId}/start`, body));
+  }
+  async stop(workspaceId: string) {
+    await this.call("POST", `/v1/workspaces/${workspaceId}/stop`);
+  }
+  async status(workspaceId: string) {
+    return StatusResult.parse(await this.call("GET", `/v1/workspaces/${workspaceId}`)).state;
+  }
+}

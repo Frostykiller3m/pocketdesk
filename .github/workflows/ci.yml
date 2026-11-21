@@ -41,8 +41,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: DOCKER_TESTS=1 pnpm vitest run apps/worker/src/workspaces/docker.integration.test.ts
 
-  e2e-routing:
-    # Real Caddy + web + Postgres + a workspace container: checks /ws/<id>/ access control.
+  e2e:
+    # Real Caddy + web + worker + Postgres + Docker: access control and the full lifecycle.
     runs-on: ubuntu-latest
     needs: check
     services:
@@ -71,6 +71,10 @@ jobs:
           tar xzf caddy.tgz caddy && sudo mv caddy /usr/local/bin/
       - run: apps/worker/test/build-itest-image.sh pocketdesk-itest/web:latest "$(command -v node)"
       - run: test/e2e-routing.sh
+        env:
+          DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
+      - run: pnpm --filter @pocketdesk/worker build
+      - run: test/e2e-lifecycle.sh
         env:
           DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
 

@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M1-T3 — routing and per-workspace access control** done. Next: M1-T4 (dashboard: list, start, stop, open).
+> Status: **M1 — first workspace end to end** nearly done (T1–T4). Next: M1-T5 (isolation baseline: block host and metadata access).
 
 ## Quick start (dev)
 

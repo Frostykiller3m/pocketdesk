@@ -103,9 +103,14 @@ export const workspaces = pgTable(
       .notNull()
       .default(sql`'{"cpus":2,"memoryMb":4096,"diskGb":10}'::jsonb`),
     createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+    /** Set when the container starts; drives the 8 h hard stop. */
+    startedAt: timestamp("started_at", { mode: "date" }),
+    /** Last proxied request (throttled); drives the idle stop. */
     lastUsedAt: timestamp("last_used_at", { mode: "date" }),
+    /** Short, user-safe reason when status is "error". */
+    lastError: text("last_error"),
   },
-  (t) => [index("workspace_owner_idx").on(t.ownerId)],
+  (t) => [index("workspace_owner_idx").on(t.ownerId), index("workspace_status_idx").on(t.status)],
 );
 
 export const auditLogs = pgTable(

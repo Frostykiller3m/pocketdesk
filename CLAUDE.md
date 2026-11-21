@@ -40,6 +40,15 @@ runs free on tunnel URLs.
 4. Logout revokes all sessions, so workspace access ends within 15 s.
    The worker joins the Caddy container (`EDGE_CONTAINER`) to each workspace network.
 
+**Lifecycle** (`apps/web/lib/workspaces`): `WorkspaceService` owns create/start/stop/delete with
+ownership checks and audit entries; statuses `stopped → starting → running → stopping → stopped`
+(or `error` with a user-safe `lastError`). The web app is the source of truth; `reconcile` fixes
+records whose container vanished. API routes use `apiHandler` (session + same-origin CSRF guard +
+error mapping). **Idle/max-runtime stops run in web, not the worker**: `/api/ws-auth` sees every
+proxied request, so it feeds `ActivityTracker` (≤ 1 write/min/workspace) and a reaper
+(`instrumentation-node.ts`, every 60 s) stops workspaces idle for `IDLE_MINUTES` (30) or running
+longer than `MAX_RUNTIME_HOURS` (8).
+
 ## Decisions
 
 - **Drizzle ORM instead of Prisma**: no engine binaries to download, and tests run on PGlite
@@ -78,7 +87,8 @@ pnpm dev:down         # stop it
 pnpm dev:local        # web + worker on the host without Docker (for quick UI work)
 pnpm lint && pnpm typecheck && pnpm test && pnpm build   # what CI runs
 DOCKER_TESTS=1 pnpm test   # also run real-Docker integration tests
-CADDY=caddy DATABASE_URL=... test/e2e-routing.sh   # real Caddy routing/auth end to end
+CADDY=caddy DATABASE_URL=... test/e2e-routing.sh     # real Caddy routing/auth end to end
+CADDY=caddy DATABASE_URL=... test/e2e-lifecycle.sh   # dashboard API -> worker -> Docker, idle stop
 ```
 
 ## How we work

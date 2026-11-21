@@ -8,6 +8,13 @@
       "when": 1795242786597,
       "tag": "0000_lowly_saracen",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795245213716,
+      "tag": "0001_workspace_lifecycle",
+      "breakpoints": true
     }
   ]
 }
