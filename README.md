@@ -82,7 +82,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```text
 apps/web        Next.js PWA: dashboard, auth, API
 apps/worker     Docker lifecycle, builds, encrypted volumes, wipe (internal only)
-apps/mcp        Remote MCP server for bring-your-own-AI (M5)
+apps/web/mcp    Remote MCP server (/mcp) for bring-your-own-AI, inside the web app
 packages/core   Shared zod schemas and safety checks
 templates       Workspace templates (Dockerfile + pocketdesk.json)
 infra           docker compose, Caddyfile, host scripts

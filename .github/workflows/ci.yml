@@ -116,7 +116,7 @@ jobs:
       - run: test/e2e-lifecycle.sh
         env:
           DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
-      - name: PWA + QR sign-in (installable, shell-only cache, offline page, phone approval)
+      - name: PWA, QR sign-in and MCP/OAuth (browser + protocol checks)
         env:
           DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
         run: |
@@ -127,6 +127,7 @@ jobs:
           for _ in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/offline && break; sleep 1; done
           NODE_PATH="$(npm root -g)" node test/pwa-check.mjs
           NODE_PATH="$(npm root -g)" node test/e2e-qr.mjs
+          INSPECTOR=1 node test/e2e-mcp.mjs
 
   compose:
     runs-on: ubuntu-latest

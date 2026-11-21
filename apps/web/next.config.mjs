@@ -5,7 +5,10 @@ const nextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@pocketdesk/core"],
   // Native Node DB driver: load at runtime instead of bundling.
-  experimental: { serverComponentsExternalPackages: ["postgres"], instrumentationHook: true },
+  experimental: {
+    serverComponentsExternalPackages: ["postgres", "@modelcontextprotocol/sdk"],
+    instrumentationHook: true,
+  },
   async headers() {
     return [
       {

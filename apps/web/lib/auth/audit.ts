@@ -26,7 +26,10 @@ export type AuditAction =
   | "qr.claimed"
   | "qr.claim_refused"
   | "auth.lab_sign_in"
-  | "auth.lab_sign_out";
+  | "auth.lab_sign_out"
+  | "mcp.authorized"
+  | "mcp.revoked"
+  | "mcp.call";
 
 export async function recordAudit(
   db: Db,

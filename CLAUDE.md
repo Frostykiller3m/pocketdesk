@@ -15,7 +15,7 @@ session recaps. Users can bring their own AI through a remote MCP server.
 | --------- | ------------------ | -------------------------------------------------------------------------------------------------- |
 | Web       | `apps/web`         | Next.js 14 App Router PWA: dashboard, auth, API, forward-auth endpoint                             |
 | Worker    | `apps/worker`      | Fastify service: Docker lifecycle, builds, encrypted volumes, wipe, recap collector. Internal only |
-| MCP       | `apps/mcp`         | Remote MCP server (Streamable HTTP, OAuth 2.1) for bring-your-own-AI (M5)                          |
+| MCP       | `apps/web` `/mcp`  | Remote MCP server (Streamable HTTP, OAuth 2.1) inside web: shares auth, DB and services (M5)       |
 | Core      | `packages/core`    | Shared zod schemas, denylist checker, secret filter                                                |
 | Templates | `templates/<name>` | `Dockerfile` + `pocketdesk.json` manifest per workspace template                                   |
 | Infra     | `infra`            | docker compose, Caddyfile, host scripts                                                            |
@@ -175,6 +175,18 @@ longer than `MAX_RUNTIME_HOURS` (8).
   in the background, sends `Clear-Site-Data`, and the page also clears the clipboard, Cache
   Storage, IndexedDB, local/session storage and service workers. Checked in `test/e2e-qr.mjs`.
   code-server can't block the browser clipboard itself; clearing it at sign-out is the mitigation.
+- **MCP + OAuth** (M5-T1): the MCP server lives in web at `/mcp` (Streamable HTTP via the SDK's
+  `WebStandardStreamableHTTPServerTransport`, stateful sessions in memory, `lib/mcp`), not a
+  separate app, so it shares auth, DB and services. Bearer tokens only, never cookies (CORS `*`).
+  `lib/oauth/oauth.ts` is a small OAuth 2.1 AS: RFC 9728 protected-resource + RFC 8414 metadata,
+  RFC 7591 DCR (public clients; https, loopback http with any port, or private-use schemes),
+  code + PKCE S256 only, RFC 8707 resource check, RFC 9207 `iss`, opaque hashed tokens (access
+  1 h `pda_…`, refresh 30 d `pdr_…`, rotating; reuse or code replay revokes the grant), RFC 7009
+  revoke. Scopes `workspaces:read` / `workspaces:act`, checked per call against the current
+  token. Consent at `/oauth/authorize` (signed in, not Lab), form → `/oauth/authorize/decision`
+  (same-origin, re-validated). A session is bound to the user whose token initialized it. Every
+  tool call is audited (`mcp.call`, args trimmed). `test/e2e-mcp.mjs` (INSPECTOR=1 also runs the
+  official MCP Inspector CLI).
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`
