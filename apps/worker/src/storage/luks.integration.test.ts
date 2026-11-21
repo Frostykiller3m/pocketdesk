@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LuksHomeStore } from "./home-store.js";
 import { makeRunner } from "./runner.js";
 import { LuksScratchStore } from "./scratch-store.js";
+import { ResticBackupStore } from "./backup-store.js";
 
 const enabled = process.env.LUKS_TESTS === "1";
 const hasDm = (() => {
@@ -174,5 +175,64 @@ describe.skipIf(!enabled)("LuksScratchStore (real cryptsetup)", () => {
     expect((await run("test", ["-e", p.image])).code).not.toBe(0);
     expect((await run("cryptsetup", ["status", p.mapper])).code).not.toBe(0);
     expect((await run("mountpoint", ["-q", p.mount])).code).not.toBe(0);
+  });
+});
+
+describe.skipIf(!enabled)("ResticBackupStore (real restic)", () => {
+  const run = makeRunner({ sudo: true });
+  const owner = `bk-${Date.now().toString(36)}`;
+  let dir = "";
+  let store: ResticBackupStore;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "pd-restic-"));
+    store = new ResticBackupStore(
+      run,
+      join(dir, "repo"),
+      Buffer.from(randomBytes(24).toString("hex")),
+    );
+  });
+  afterAll(async () => {
+    await run("rm", ["-rf", dir]);
+  });
+
+  it("backs up a file, keeps 3 snapshots, restores it byte-for-byte, and purges", async () => {
+    const image = join(dir, "homes", `${owner}.luks`);
+    await run("mkdir", ["-p", join(dir, "homes")]);
+    const content = randomBytes(256 * 1024).toString("hex");
+    await run("sh", ["-c", `cat > ${image}`], { input: Buffer.from(content) });
+    for (let i = 0; i < 4; i++) {
+      await run("sh", ["-c", `printf 'v${i}' >> ${image}`]);
+      await store.backup(owner, image);
+    }
+    const snaps = await run(
+      "restic",
+      [
+        "-r",
+        store.repo(owner),
+        "--password-command",
+        "cat",
+        "--no-cache",
+        "--quiet",
+        "snapshots",
+        "--json",
+      ],
+      {
+        input: (store as unknown as { password: Buffer }).password,
+      },
+    );
+    expect((JSON.parse(snaps.stdout) as unknown[]).length).toBe(3);
+
+    const before = (await run("sha256sum", [image])).stdout.split(" ")[0];
+    await run("rm", ["-f", image]);
+    expect(await store.restore(owner, image)).toBe(true);
+    expect((await run("sha256sum", [image])).stdout.split(" ")[0]).toBe(before);
+    // The repository holds ciphertext only.
+    expect(
+      (await run("grep", ["-r", "-a", "-c", "-F", content.slice(0, 64), join(dir, "repo")])).stdout,
+    ).not.toMatch(/:[1-9]/);
+
+    expect(await store.purge(owner)).toBe(3);
+    expect(await store.restore(owner, image + ".x")).toBe(false);
   });
 });

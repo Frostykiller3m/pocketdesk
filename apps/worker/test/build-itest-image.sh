@@ -7,7 +7,7 @@ shift || true
 ROOT="$(mktemp -d)"
 DF="$(mktemp)"
 trap 'rm -rf "$ROOT" "$DF"' EXIT
-for bin in /bin/sh /bin/sleep /usr/bin/id /bin/cat /usr/bin/touch "$@"; do
+for bin in /bin/sh /bin/sleep /usr/bin/id /bin/cat /usr/bin/touch /bin/mkdir /bin/grep "$@"; do
   real="$(readlink -f "$bin")"
   mkdir -p "$ROOT$(dirname "$bin")"
   cp "$real" "$ROOT$bin"

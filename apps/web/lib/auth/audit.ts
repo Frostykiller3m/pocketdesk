@@ -16,7 +16,9 @@ export type AuditAction =
   | "workspace.max_runtime_stopped"
   | "workspace.burned"
   | "home.burned"
-  | "home.burn_failed";
+  | "home.burn_failed"
+  | "vault.secret_set"
+  | "vault.secret_deleted";
 
 export async function recordAudit(
   db: Db,

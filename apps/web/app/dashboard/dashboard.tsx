@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceView } from "@/lib/workspaces/service";
 import type { TemplateInfo } from "@/lib/workspaces/worker-client";
 import { BurnDialog, CertificateList, type CertificateView } from "./burn";
+import { Secrets } from "./secrets";
 
 const BUSY = new Set(["starting", "stopping", "creating", "burning"]);
 
@@ -230,6 +231,8 @@ export function Dashboard() {
           .
         </p>
       )}
+
+      <Secrets />
 
       <CertificateList items={certs} />
 

@@ -19,6 +19,8 @@ export interface ContainerRuntime {
   /** Stop and remove the container. Idempotent. */
   stopAndRemove(workspaceId: string, timeoutS: number): Promise<void>;
   state(workspaceId: string): Promise<RuntimeState>;
+  /** Run a command in the workspace (as its user), feeding `input` on stdin. Returns the exit code. */
+  exec(workspaceId: string, cmd: string[], input?: Buffer): Promise<number>;
   /** Owner label of the workspace's container, or null if there is none. */
   ownerOf(workspaceId: string): Promise<string | null>;
   /** How many running workspace containers this owner has. */
@@ -140,6 +142,29 @@ export class DockerRuntime implements ContainerRuntime {
     } catch (err) {
       if (!isNotFound(err)) throw err;
     }
+  }
+
+  async exec(workspaceId: string, cmd: string[], input?: Buffer): Promise<number> {
+    const container = this.docker.getContainer(names.container(workspaceId));
+    const e = await container.exec({
+      Cmd: cmd,
+      AttachStdin: true,
+      AttachStdout: true,
+      AttachStderr: true,
+    });
+    const stream = await e.start({ hijack: true, stdin: true });
+    await new Promise<void>((resolve, reject) => {
+      stream.on("end", () => resolve());
+      stream.on("error", reject);
+      stream.resume();
+      stream.end(input ?? Buffer.alloc(0));
+    });
+    for (let i = 0; i < 50; i++) {
+      const info = await e.inspect();
+      if (!info.Running) return info.ExitCode ?? 1;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return 1;
   }
 
   async ownerOf(workspaceId: string): Promise<string | null> {

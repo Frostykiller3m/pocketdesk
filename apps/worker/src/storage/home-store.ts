@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { closeLuksVolume, HOME_UID, openLuksVolume, type LuksVolume } from "./luks.js";
+import type { BackupStore } from "./backup-store.js";
 import { must, type Runner } from "./runner.js";
 
 export { HOME_UID };
@@ -19,6 +20,8 @@ export interface BurnReport {
   fullPasses: number;
   bytesOverwritten: number;
   deleted: boolean;
+  /** Backup snapshots deleted (restic). */
+  backupSnapshotsDeleted: number;
   method: string;
 }
 
@@ -63,6 +66,7 @@ export class VolumeHomeStore implements HomeStore {
       fullPasses: 0,
       bytesOverwritten: 0,
       deleted: existed,
+      backupSnapshotsDeleted: 0,
       method:
         "docker volume rm (dev storage: NOT encrypted at rest, so deleted data may be recoverable)",
     };
@@ -86,7 +90,7 @@ export class LuksHomeStore implements HomeStore {
   constructor(
     private readonly run: Runner,
     private readonly dir = "/var/lib/pocketdesk",
-    private readonly opts: { pbkdfMemoryKb?: number } = {},
+    private readonly opts: { pbkdfMemoryKb?: number; backups?: BackupStore } = {},
   ) {}
 
   paths(ownerId: string): LuksVolume {
@@ -111,13 +115,17 @@ export class LuksHomeStore implements HomeStore {
     return this.serial(ownerId, async () => {
       if (!key || key.length < 32) throw new Error("home key required");
       const p = this.paths(ownerId);
-      if (!(await this.isMounted(p.mount))) await this.openAndMount(p, key, sizeGb);
+      if (!(await this.isMounted(p.mount))) await this.openAndMount(ownerId, p, key, sizeGb);
       return { kind: "bind", path: p.mount };
     });
   }
 
   release(ownerId: string): Promise<void> {
-    return this.serial(ownerId, () => this.close(ownerId));
+    return this.serial(ownerId, async () => {
+      await this.close(ownerId);
+      // Back up the closed (consistent, encrypted) container file.
+      await this.opts.backups?.backup(ownerId, this.paths(ownerId).image);
+    });
   }
 
   burn(ownerId: string, fullPasses: number): Promise<BurnReport> {
@@ -133,8 +141,11 @@ export class LuksHomeStore implements HomeStore {
         fullPasses: 0,
         bytesOverwritten: 0,
         deleted: false,
+        backupSnapshotsDeleted: 0,
         method: "",
       };
+      // Backups first: they're LUKS ciphertext too, but there's no reason to keep them.
+      report.backupSnapshotsDeleted = (await this.opts.backups?.purge(ownerId)) ?? 0;
       if ((await this.run("test", ["-f", p.image])).code === 0) {
         report.existed = true;
         const dump = await this.run("cryptsetup", ["luksDump", p.image]);
@@ -177,7 +188,9 @@ export class LuksHomeStore implements HomeStore {
       report.method =
         `cryptsetup luksErase (all key slots) + ${LUKS_HEADER_MIB} MiB random header overwrite` +
         (report.fullPasses ? ` + ${report.fullPasses} full random pass(es)` : "") +
-        " + delete; home key destroyed by the web app";
+        " + delete" +
+        (this.opts.backups ? `; ${report.backupSnapshotsDeleted} backup snapshot(s) deleted` : "") +
+        "; home key destroyed by the web app";
       return report;
     });
   }
@@ -191,9 +204,13 @@ export class LuksHomeStore implements HomeStore {
     return (await this.run("mountpoint", ["-q", path])).code === 0;
   }
 
-  private async openAndMount(p: LuksVolume, key: Buffer, sizeGb: number) {
+  private async openAndMount(ownerId: string, p: LuksVolume, key: Buffer, sizeGb: number) {
     await must(this.run, "mkdir", ["-p", "-m", "0700", join(this.dir, "homes")]);
     await must(this.run, "mkdir", ["-p", "-m", "0755", p.mount]);
+    // Host lost its copy (new machine, disk failure)? Bring back the latest backup first.
+    if (this.opts.backups && (await this.run("test", ["-f", p.image])).code !== 0) {
+      await this.opts.backups.restore(ownerId, p.image);
+    }
     await openLuksVolume(this.run, p, key, sizeGb, this.opts);
   }
 }

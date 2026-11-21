@@ -29,6 +29,13 @@
       "when": 1795261921837,
       "tag": "0003_wipe_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795265444080,
+      "tag": "0004_vault",
+      "breakpoints": true
     }
   ]
 }

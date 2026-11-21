@@ -126,6 +126,33 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
     expect(diff.filter((c) => !mountPoints.has(c.Path))).toEqual([]);
   });
 
+  it("puts secrets in RAM for the workspace user only, never in Docker's config", async () => {
+    const value = `sk-test-${Date.now()}-it's "quoted"`;
+    await svc.stop(WS);
+    const res = await svc.start({
+      workspaceId: WS,
+      ownerId: OWNER,
+      template,
+      secrets: { API_KEY: value },
+    });
+    containerId = res.containerId;
+    expect(
+      await exec(containerId, [
+        "/bin/sh",
+        "-c",
+        ". /run/pocketdesk/env && printf '%s' \"$API_KEY\"",
+      ]),
+    ).toBe(value);
+    expect(await exec(containerId, ["/bin/cat", "/run/pocketdesk/secrets/API_KEY"])).toBe(value);
+    const mounts = await exec(containerId, ["/bin/cat", "/proc/mounts"]);
+    expect(mounts).toMatch(/^tmpfs \/run\/pocketdesk tmpfs .*mode=700.*uid=1000/m);
+    const info = await docker.getContainer(containerId).inspect();
+    expect(JSON.stringify(info)).not.toContain("sk-test-");
+    expect(await exec(containerId, ["/bin/cat", "/home/pocketdesk/.bashrc"])).toContain(
+      "pocketdesk-secrets",
+    );
+  });
+
   it("is idempotent: starting again reuses the same container", async () => {
     const again = await svc.start({ workspaceId: WS, ownerId: OWNER, template });
     expect(again.containerId).toBe(containerId);

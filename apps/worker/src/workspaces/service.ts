@@ -1,6 +1,7 @@
 import type { BurnReport, HomeStore } from "../storage/home-store.js";
 import type { ScratchStore } from "../storage/scratch-store.js";
 import type { ContainerRuntime, RuntimeState } from "./runtime.js";
+import { writeSecrets } from "./secrets.js";
 import { buildContainerSpec, names, type RuntimeOptions, type WorkspaceRequest } from "./spec.js";
 
 export interface StartResult {
@@ -15,6 +16,8 @@ export interface StartResult {
 export interface StartRequest extends Omit<WorkspaceRequest, "home"> {
   /** The owner's home key (LUKS passphrase). Zeroed after use. Required for LUKS homes. */
   homeKey?: Buffer;
+  /** Vault secrets, written into the running workspace's RAM-only /run/pocketdesk. */
+  secrets?: Record<string, string>;
 }
 
 /** Orchestrates one workspace's lifecycle. Serialises operations per workspace and per owner. */
@@ -74,6 +77,12 @@ export class WorkspaceService {
           const spec = buildContainerSpec({ ...req, home, scratch }, { ...this.opts, runtime });
           await this.runtime.ensureNetwork(req.workspaceId);
           const containerId = await this.runtime.run(spec);
+          // Secrets go into the RAM-only /run/pocketdesk after start, never into the spec or env.
+          await writeSecrets(
+            (id, cmd, input) => this.runtime.exec(id, cmd, input),
+            req.workspaceId,
+            req.secrets ?? {},
+          );
           if (this.opts.edgeContainer)
             await this.runtime.connect(req.workspaceId, this.opts.edgeContainer);
           return {

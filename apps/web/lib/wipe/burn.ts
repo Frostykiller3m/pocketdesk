@@ -5,6 +5,7 @@ import type { Db } from "../db/client";
 import { users, wipeCertificates, workspaces } from "../db/schema";
 import { ServiceError, type WorkspaceService } from "../workspaces/service";
 import type { BurnReport, WorkerApi } from "../workspaces/worker-client";
+import type { Vault } from "../vault/vault";
 import { sealCertificate } from "./certificate";
 
 export const BURN_EVERYTHING_PHRASE = "burn everything";
@@ -24,6 +25,7 @@ export class BurnService {
     private readonly workspaces: WorkspaceService,
     private readonly secret: string,
     private readonly now: () => Date = () => new Date(),
+    private readonly vault?: Vault,
   ) {}
 
   private async issue(
@@ -130,7 +132,17 @@ export class BurnService {
     }
     steps.push({ at: this.now().toISOString(), action: "destroy home", result: home.method });
 
-    // 3. Remove the workspace records.
+    // 3. Vault secrets go too.
+    if (this.vault) {
+      const n = await this.vault.removeAll(userId);
+      steps.push({
+        at: this.now().toISOString(),
+        action: "delete secrets",
+        result: `${n} vault secret(s) deleted`,
+      });
+    }
+
+    // 4. Remove the workspace records.
     for (const w of list)
       await this.db
         .delete(workspaces)

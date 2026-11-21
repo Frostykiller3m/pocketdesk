@@ -15,6 +15,8 @@ export interface StartBody {
   template: string;
   /** base64 home key (LUKS passphrase); sent only on start, over the internal network */
   homeKey?: string;
+  /** vault secrets; written into the workspace's RAM-only /run/pocketdesk by the worker */
+  secrets?: Record<string, string>;
 }
 
 const StartResult = z.object({
@@ -40,6 +42,7 @@ export const BurnReport = z.object({
   fullPasses: z.number().int(),
   bytesOverwritten: z.number().int(),
   deleted: z.boolean(),
+  backupSnapshotsDeleted: z.number().int().default(0),
   method: z.string(),
 });
 export type BurnReport = z.infer<typeof BurnReport>;

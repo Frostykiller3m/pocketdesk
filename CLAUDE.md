@@ -100,6 +100,19 @@ longer than `MAX_RUNTIME_HOURS` (8).
   read with `O_DIRECT`: a cached read can be stale and hide data (this bug was found while
   writing the test). A positive control (deleted plaintext file, scanned after a cache warm-up)
   must be found, or a "0" means nothing.
+- **Secrets vault** (`apps/web/lib/vault`): env-style names (no `HOME`, `PATH`, `LD_*`,
+  `POCKETDESK_*`), values ≤ 4 KB, AES-256-GCM-wrapped with `VAULT_MASTER_KEY` and bound to user +
+  name. The API never returns values. On start, web decrypts and sends them to the worker,
+  which writes them **after** the container starts into `/run/pocketdesk` (tmpfs, 0700, uid
+  1000): `env` (sourced from `~/.bashrc` via a marked hook) and `secrets/<NAME>` files. Never
+  Docker env: Docker stores env in plain text in its container config on disk. Burn
+  everything deletes all secrets.
+- **Backups** (`apps/worker/src/storage/backup-store.ts`, LUKS homes only): when the owner's
+  last workspace stops, the closed LUKS container file is backed up with restic to
+  `BACKUP_REPO/homes/<owner>` (keep 3). Missing file on start → restore latest. Burn purges all
+  snapshots. Backups are ciphertext under the home key, so burning the key kills them too.
+  restic gets `BACKUP_PASSWORD` on stdin via `--password-command cat` (`/dev/stdin` can't be
+  opened when stdin is a socket) and runs with `--quiet` so `--json` output is clean.
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The

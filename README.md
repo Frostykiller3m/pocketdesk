@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M2-T4 — forensic recovery test** done. Next: M2-T5 (encrypted backups + secrets vault).
+> Status: **M2 — encrypted storage, secure wipe, backups and secrets** done. Next: M3 (Claude features: create from repo, session recap).
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
