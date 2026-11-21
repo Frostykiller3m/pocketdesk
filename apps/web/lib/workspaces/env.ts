@@ -1,6 +1,7 @@
 import { getOrCreateHomeKey } from "../crypto/home-key";
 import { masterKeyFrom } from "../crypto/wrap";
 import { getDb } from "../db/client";
+import { Vault } from "../vault/vault";
 import { BurnService } from "../wipe/burn";
 import { ActivityTracker } from "./reaper";
 import { WorkspaceService } from "./service";
@@ -10,6 +11,12 @@ let worker: WorkerApi | undefined;
 let service: WorkspaceService | undefined;
 let activity: ActivityTracker | undefined;
 let burn: BurnService | undefined;
+let vaultInstance: Vault | undefined;
+
+export function vault(): Vault {
+  vaultInstance ??= new Vault(getDb(), () => masterKeyFrom(process.env.VAULT_MASTER_KEY));
+  return vaultInstance;
+}
 
 export function workerClient(): WorkerApi {
   worker ??= new HttpWorkerClient(
@@ -19,8 +26,12 @@ export function workerClient(): WorkerApi {
   return worker;
 }
 export function workspaceService(): WorkspaceService {
-  service ??= new WorkspaceService(getDb(), workerClient(), undefined, (userId) =>
-    getOrCreateHomeKey(getDb(), masterKeyFrom(process.env.VAULT_MASTER_KEY), userId),
+  service ??= new WorkspaceService(
+    getDb(),
+    workerClient(),
+    undefined,
+    (userId) => getOrCreateHomeKey(getDb(), masterKeyFrom(process.env.VAULT_MASTER_KEY), userId),
+    (userId) => vault().reveal(userId),
   );
   return service;
 }
@@ -35,6 +46,8 @@ export function burnService(): BurnService {
     workerClient(),
     workspaceService(),
     process.env.AUTH_SECRET ?? "",
+    undefined,
+    vault(),
   );
   return burn;
 }

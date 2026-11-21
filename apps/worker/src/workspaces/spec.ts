@@ -37,6 +37,8 @@ function tmpfsMounts(tmpMb: number): Record<string, string> {
     "/tmp": opts(tmpMb),
     "/var/tmp": opts(Math.max(16, Math.floor(tmpMb / 4))),
     "/run": opts(64, "0755"),
+    // Secrets land here after start: RAM only, readable by the workspace user only.
+    "/run/pocketdesk": "rw,nosuid,nodev,noexec,size=1m,mode=0700,uid=1000,gid=1000",
   };
 }
 

@@ -3,6 +3,7 @@ import { buildServer } from "./server.js";
 import { LuksHomeStore, VolumeHomeStore, type HomeStore } from "./storage/home-store.js";
 import { makeRunner } from "./storage/runner.js";
 import { LuksScratchStore } from "./storage/scratch-store.js";
+import { ResticBackupStore } from "./storage/backup-store.js";
 import { DockerRuntime } from "./workspaces/runtime.js";
 import { WorkspaceService } from "./workspaces/service.js";
 import { loadTemplates } from "./workspaces/templates.js";
@@ -16,9 +17,18 @@ const templates = await loadTemplates(templatesDir);
 const docker = new DockerRuntime();
 const homeStorage = process.env.HOME_STORAGE === "luks" ? "luks" : "volume";
 const runner = makeRunner({ sudo: process.env.HOME_STORE_SUDO === "1" });
+// Backups (LUKS homes only): BACKUP_REPO=/path or s3:https://host/bucket (+ AWS_* env).
+const backups =
+  homeStorage === "luks" && process.env.BACKUP_REPO
+    ? new ResticBackupStore(
+        runner,
+        process.env.BACKUP_REPO,
+        Buffer.from(process.env.BACKUP_PASSWORD ?? ""),
+      )
+    : undefined;
 const homes: HomeStore =
   homeStorage === "luks"
-    ? new LuksHomeStore(runner, process.env.HOME_STORE_DIR)
+    ? new LuksHomeStore(runner, process.env.HOME_STORE_DIR, { backups })
     : new VolumeHomeStore(
         (name, owner) => docker.ensureVolume(name, owner),
         (name) => docker.removeVolume(name),
@@ -42,7 +52,10 @@ const app = buildServer({
   logger: true,
 });
 
-app.log.info({ templates: [...templates.keys()], homeStorage }, "worker ready");
+app.log.info(
+  { templates: [...templates.keys()], homeStorage, backups: Boolean(backups) },
+  "worker ready",
+);
 if (homeStorage === "volume") {
   app.log.warn("HOME_STORAGE=volume: homes are NOT encrypted at rest (fine for local dev only)");
 }

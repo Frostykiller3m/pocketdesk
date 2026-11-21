@@ -52,6 +52,12 @@ export class FakeRuntime implements ContainerRuntime {
     this.containers.delete(id);
   }
   owners = new Map<string, string>();
+  execs: { id: string; cmd: string[]; input?: string }[] = [];
+  execExit = 0;
+  async exec(id: string, cmd: string[], input?: Buffer) {
+    this.execs.push({ id, cmd, input: input?.toString() });
+    return this.execExit;
+  }
   async ownerOf(id: string) {
     return this.containers.has(id) ? (this.owners.get(id) ?? null) : null;
   }

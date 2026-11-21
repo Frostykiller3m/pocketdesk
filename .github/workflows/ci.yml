@@ -52,7 +52,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: sudo apt-get update -q && sudo apt-get install -y -q cryptsetup-bin
+      - run: sudo apt-get update -q && sudo apt-get install -y -q cryptsetup-bin restic
       - run: pnpm install --frozen-lockfile
       - run: LUKS_TESTS=1 pnpm vitest run apps/worker/src/storage
 
@@ -68,7 +68,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: sudo apt-get update -q && sudo apt-get install -y -q cryptsetup-bin
+      - run: sudo apt-get update -q && sudo apt-get install -y -q cryptsetup-bin restic
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @pocketdesk/core build && pnpm --filter @pocketdesk/worker build
       - run: apps/worker/test/build-itest-image.sh pocketdesk-itest/web:latest "$(command -v node)"

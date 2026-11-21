@@ -99,7 +99,13 @@ describe("RAM-only writable paths", () => {
   it("makes the root filesystem read-only and puts /tmp, /var/tmp and /run in RAM", () => {
     const spec = buildContainerSpec(req);
     expect(spec.HostConfig.ReadonlyRootfs).toBe(true);
-    expect(Object.keys(spec.HostConfig.Tmpfs).sort()).toEqual(["/run", "/tmp", "/var/tmp"]);
+    expect(Object.keys(spec.HostConfig.Tmpfs).sort()).toEqual([
+      "/run",
+      "/run/pocketdesk",
+      "/tmp",
+      "/var/tmp",
+    ]);
+    expect(spec.HostConfig.Tmpfs["/run/pocketdesk"]).toContain("mode=0700,uid=1000,gid=1000");
     expect(spec.HostConfig.Tmpfs["/tmp"]).toBe("rw,nosuid,nodev,size=512m,mode=1777");
     for (const opts of Object.values(spec.HostConfig.Tmpfs)) {
       expect(opts).toMatch(/nosuid/);

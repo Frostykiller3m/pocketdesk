@@ -60,8 +60,10 @@ cat > "$TPL/web/pocketdesk.json" <<JSON
 {"name":"web","title":"t","description":"d","kind":"code","uiPort":8080,"tmpMb":64,
  "startCommand":["/bin/sleep","600"],"limits":{"cpus":0.5,"memoryMb":256,"diskGb":1}}
 JSON
+# Backups live on the same scanned disk, so the raw scan covers them too.
 sudo env WORKER_TOKEN="$TOKEN" TEMPLATES_DIR="$TPL" IMAGE_PREFIX=pocketdesk-itest PORT=4100 \
-  HOME_STORAGE=luks HOME_STORE_DIR="$STORE" node apps/worker/dist/main.js >"$WORK/worker.log" 2>&1 &
+  HOME_STORAGE=luks HOME_STORE_DIR="$STORE" BACKUP_REPO="$STORE/backups" BACKUP_PASSWORD="$(openssl rand -hex 16)" \
+  node apps/worker/dist/main.js >"$WORK/worker.log" 2>&1 &
 WORKER_PID=$!
 for _ in $(seq 1 30); do curl -s --noproxy '*' -o /dev/null http://127.0.0.1:4100/health && break; sleep 0.5; done
 U=http://127.0.0.1:4100
@@ -99,16 +101,19 @@ sync
 check "home locked after stop" "$(sudo cryptsetup status "pdhome-$OWNER" >/dev/null 2>&1 && echo open || echo locked)" "locked"
 check "no plaintext on the raw disk after stop" "$($SCAN "$LOOP" "$MARKER")" "0"
 check "LUKS header present before burn" "$([ "$(luks_headers)" -ge 1 ] && echo yes || echo no)" "yes"
+check "a backup was taken on stop" "$(sudo test -d "$STORE/backups/homes/$OWNER/snapshots" && sudo ls "$STORE/backups/homes/$OWNER/snapshots" | wc -l | tr -d ' ')" "1"
+check "no plaintext in the backup repository" "$($SCAN "$STORE/backups" "$MARKER")" "0"
 
 echo "== 3. after Burn"
 report=$(W -X POST -d '{"fullPasses":0}' "$U/v1/homes/$OWNER/burn")
 check "burn erased the key slot" "$(echo "$report" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).keySlotsErased')" "1"
+check "burn deleted the backup snapshot" "$(echo "$report" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).backupSnapshotsDeleted')" "1"
 sync
 check "container file deleted" "$(sudo test -e "$STORE/homes/$OWNER.luks" && echo exists || echo gone)" "gone"
 check "no plaintext anywhere on the raw disk (incl. deleted blocks)" "$($SCAN "$LOOP" "$MARKER")" "0"
 check "no LUKS header left on the raw disk (can't even try a key)" "$(luks_headers)" "0"
 check "no copy in Docker's data root (/tmp was RAM-only)" "$($SCAN /var/lib/docker "$MARKER")" "0"
-echo "  info S3 backups: scanned from M2-T5 on"
+
 
 echo "== $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

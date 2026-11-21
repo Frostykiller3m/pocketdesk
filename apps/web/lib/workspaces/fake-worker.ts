@@ -50,6 +50,7 @@ export class FakeWorker implements WorkerApi {
       fullPasses,
       bytesOverwritten: 16 * 1024 * 1024,
       deleted: true,
+      backupSnapshotsDeleted: 0,
       method: "cryptsetup luksErase (all key slots) + 16 MiB random header overwrite + delete",
     };
   }

@@ -7,6 +7,7 @@ import {
   type HealthResponse,
   type TemplateManifest,
 } from "@pocketdesk/core";
+import { isValidSecretName, MAX_SECRET_BYTES, MAX_SECRETS } from "./workspaces/secrets.js";
 import { BusyError, type WorkspaceService } from "./workspaces/service.js";
 
 export interface WorkerOptions {
@@ -29,6 +30,10 @@ const StartBody = z.object({
   homeKey: z
     .string()
     .regex(/^[A-Za-z0-9+/]{43}=$/)
+    .optional(),
+  secrets: z
+    .record(z.string().refine(isValidSecretName), z.string().max(MAX_SECRET_BYTES))
+    .refine((r) => Object.keys(r).length <= MAX_SECRETS)
     .optional(),
 });
 
@@ -94,6 +99,7 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
           template,
           limits: body.data.limits,
           homeKey: body.data.homeKey ? Buffer.from(body.data.homeKey, "base64") : undefined,
+          secrets: body.data.secrets,
         });
         return reply.code(200).send(result);
       });

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  uniqueIndex,
   index,
   integer,
   jsonb,
@@ -142,4 +143,21 @@ export const wipeCertificates = pgTable(
     createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
   },
   (t) => [index("wipe_user_idx").on(t.userId)],
+);
+
+/** Per-user secrets (API tokens etc.), AES-256-GCM-wrapped with VAULT_MASTER_KEY. */
+export const vaultSecrets = pgTable(
+  "vault_secret",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Env-var style name, e.g. GH_TOKEN. Shown in the UI; the value never is. */
+    name: text("name").notNull(),
+    valueWrapped: text("value_wrapped").notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("vault_user_name_idx").on(t.userId, t.name)],
 );

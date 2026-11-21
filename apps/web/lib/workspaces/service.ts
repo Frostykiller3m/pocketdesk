@@ -60,6 +60,8 @@ export class WorkspaceService {
     private readonly now: () => Date = () => new Date(),
     /** Returns the user's home key; the service zeroes it after sending. */
     private readonly homeKeyFor?: (userId: string) => Promise<Buffer>,
+    /** Returns the user's decrypted vault secrets, sent to the worker only on start. */
+    private readonly secretsFor?: (userId: string) => Promise<Record<string, string>>,
   ) {}
 
   async list(userId: string): Promise<WorkspaceRow[]> {
@@ -116,10 +118,12 @@ export class WorkspaceService {
     let key: Buffer | undefined;
     try {
       key = this.homeKeyFor ? await this.homeKeyFor(userId) : undefined;
+      const secrets = this.secretsFor ? await this.secretsFor(userId) : {};
       await this.worker.start(id, {
         ownerId: userId,
         template: w.template,
         ...(key ? { homeKey: key.toString("base64") } : {}),
+        ...(Object.keys(secrets).length ? { secrets } : {}),
       });
     } catch (err) {
       console.error(`[pocketdesk] start ${id} failed:`, (err as Error).message);
