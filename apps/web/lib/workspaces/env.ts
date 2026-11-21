@@ -1,6 +1,8 @@
 import { getOrCreateHomeKey } from "../crypto/home-key";
 import { masterKeyFrom } from "../crypto/wrap";
 import { getDb } from "../db/client";
+import { PushService } from "../push/push";
+import { senderFromEnv } from "../push/web-push-sender";
 import { RecapService } from "../recap/recap";
 import { Vault } from "../vault/vault";
 import { BurnService } from "../wipe/burn";
@@ -14,6 +16,12 @@ let activity: ActivityTracker | undefined;
 let burn: BurnService | undefined;
 let vaultInstance: Vault | undefined;
 let recapInstance: RecapService | undefined;
+let pushInstance: PushService | undefined;
+
+export function pushService(): PushService {
+  pushInstance ??= new PushService(getDb(), senderFromEnv());
+  return pushInstance;
+}
 
 export function recapService(): RecapService {
   recapInstance ??= new RecapService(getDb(), () => masterKeyFrom(process.env.VAULT_MASTER_KEY));
@@ -47,12 +55,35 @@ export function workspaceService(): WorkspaceService {
         const ai = await aiFor(userId).catch(() => null);
         if (!ai) return;
         const secrets = Object.values(await vault().reveal(userId));
-        await recapService().write(ai, userId, { id: w.id, name: w.name }, text, secrets);
+        const recap = await recapService().write(
+          ai,
+          userId,
+          { id: w.id, name: w.name },
+          text,
+          secrets,
+        );
+        if (recap)
+          await pushService().notify(userId, "recap", {
+            title: `Recap ready: ${w.name}`,
+            body: "What you did and what to do next.",
+            url: "/dashboard",
+            tag: `recap-${w.id}`,
+          });
       })().catch((err: Error) =>
         console.error(`[pocketdesk] recap for ${w.id} failed:`, err.message),
       );
     },
   );
+  service.onSetupFinished = (w, state) =>
+    pushService().notify(w.ownerId, "build", {
+      title: state === "done" ? `${w.name} is ready` : `${w.name}: setup failed`,
+      body:
+        state === "done"
+          ? "Setup finished. Open it to start working."
+          : "Open it to see the log, or ask Claude for a fix.",
+      url: "/dashboard",
+      tag: `build-${w.id}`,
+    });
   return service;
 }
 export function activityTracker(): ActivityTracker {

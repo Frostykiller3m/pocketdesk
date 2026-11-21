@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { saveSnapshot } from "@/lib/offline/snapshot";
 import type { WorkspaceView } from "@/lib/workspaces/service";
 import type { TemplateInfo } from "@/lib/workspaces/worker-client";
 import { BurnDialog, CertificateList, type CertificateView } from "./burn";
+import { PushSettings } from "./push";
 import { Recaps } from "./recaps";
 import { Secrets } from "./secrets";
 import { SetupPanel } from "./setup-panel";
@@ -68,6 +70,15 @@ export function Dashboard() {
   const refresh = useCallback(async () => {
     const data = await api<{ workspaces: WorkspaceView[] }>("GET", "/api/workspaces");
     setItems(data.workspaces);
+    void saveSnapshot({
+      workspaces: data.workspaces.map(({ id, name, template, status, lastUsedAt }) => ({
+        id,
+        name,
+        template,
+        status,
+        lastUsedAt,
+      })),
+    });
   }, []);
 
   useEffect(() => {
@@ -136,6 +147,7 @@ export function Dashboard() {
       )}
 
       <Recaps />
+      <PushSettings />
 
       <form
         onSubmit={create}

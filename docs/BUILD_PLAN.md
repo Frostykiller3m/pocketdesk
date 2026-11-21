@@ -99,7 +99,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
   origin responses. Lighthouse CI with PWA + performance budgets >= 90.
   ```
 
-- [ ] **M4-T2 · Offline screen + Web Push**
+- [x] **M4-T2 · Offline screen + Web Push**
       Done when: offline shows cached workspace list and recaps; push arrives for build finished,
       auto-stop in 5 min, recap ready.
 

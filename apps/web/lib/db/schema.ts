@@ -30,6 +30,11 @@ export const users = pgTable("user", {
   recapEnabled: boolean("recap_enabled").notNull().default(true),
   /** The user's home key (LUKS passphrase), AES-256-GCM-wrapped with VAULT_MASTER_KEY. */
   homeKeyWrapped: text("home_key_wrapped"),
+  /** Which Web Push notifications the user wants. */
+  pushPrefs: jsonb("push_prefs")
+    .$type<{ build: boolean; autostop: boolean; recap: boolean }>()
+    .notNull()
+    .default({ build: true, autostop: true, recap: true }),
 });
 
 export const accounts = pgTable(
@@ -127,6 +132,8 @@ export const workspaces = pgTable(
     setupLog: text("setup_log"),
     /** Claude's short tour of the repo at repoSha, wrapped (private repos are private). */
     tourWrapped: text("tour_wrapped"),
+    /** When the "auto-stop in 5 min" push went out (sent again only after new activity). */
+    stopWarnedAt: timestamp("stop_warned_at", { mode: "date" }),
   },
   (t) => [index("workspace_owner_idx").on(t.ownerId), index("workspace_status_idx").on(t.status)],
 );
@@ -190,4 +197,20 @@ export const recaps = pgTable(
     createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
   },
   (t) => [index("recap_user_idx").on(t.userId)],
+);
+
+/** Web Push subscriptions, personal devices only (never Lab mode). */
+export const pushSubscriptions = pgTable(
+  "push_subscription",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("push_user_idx").on(t.userId)],
 );
