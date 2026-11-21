@@ -1,13 +1,30 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { timingSafeEqual } from "node:crypto";
-import type { HealthResponse } from "@pocketdesk/core";
+import { z } from "zod";
+import {
+  ResourceLimits,
+  WorkspaceId,
+  type HealthResponse,
+  type TemplateManifest,
+} from "@pocketdesk/core";
+import type { WorkspaceService } from "./workspaces/service.js";
 
 export interface WorkerOptions {
   /** Shared secret the web app sends as `Authorization: Bearer <token>`. */
   workerToken: string;
+  service: WorkspaceService;
+  templates: Map<string, TemplateManifest>;
   version?: string;
   logger?: boolean;
 }
+
+const OwnerId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const Params = z.object({ id: WorkspaceId });
+const StartBody = z.object({
+  ownerId: OwnerId,
+  template: z.string().regex(/^[a-z0-9-]+$/),
+  limits: ResourceLimits.partial().optional(),
+});
 
 function tokensMatch(given: string, expected: string): boolean {
   const a = Buffer.from(given);
@@ -19,7 +36,7 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
   if (!opts.workerToken || opts.workerToken.length < 16) {
     throw new Error("WORKER_TOKEN must be set and at least 16 characters");
   }
-  const app = Fastify({ logger: opts.logger ?? false });
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024 });
 
   // Public liveness check: reveals nothing sensitive.
   app.get("/health", async (): Promise<HealthResponse> => ({
@@ -29,7 +46,7 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
     time: new Date().toISOString(),
   }));
 
-  // Everything under /v1 is internal and requires the shared token (workspace lifecycle lands here in M1).
+  // Everything under /v1 is internal and requires the shared token.
   app.register(
     async (api) => {
       api.addHook("onRequest", async (req, reply) => {
@@ -39,10 +56,49 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
           return reply.code(401).send({ error: "unauthorized" });
         }
       });
+
       api.get("/whoami", async () => ({ caller: "web" }));
+
+      api.post("/workspaces/:id/start", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        const body = StartBody.safeParse(req.body);
+        if (!params.success || !body.success) {
+          return reply.code(400).send({ error: "invalid_request" });
+        }
+        const template = opts.templates.get(body.data.template);
+        if (!template) return reply.code(404).send({ error: "unknown_template" });
+        const result = await opts.service.start({
+          workspaceId: params.data.id,
+          ownerId: body.data.ownerId,
+          template,
+          limits: body.data.limits,
+        });
+        return reply.code(200).send(result);
+      });
+
+      api.post("/workspaces/:id/stop", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        if (!params.success) return reply.code(400).send({ error: "invalid_request" });
+        await opts.service.stop(params.data.id);
+        return reply.code(204).send();
+      });
+
+      api.get("/workspaces/:id", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        if (!params.success) return reply.code(400).send({ error: "invalid_request" });
+        return { workspaceId: params.data.id, state: await opts.service.status(params.data.id) };
+      });
     },
     { prefix: "/v1" },
   );
+
+  // Never leak internals (paths, Docker errors) to the caller.
+  app.setErrorHandler((err, _req, reply) => {
+    app.log.error(err);
+    const code = (err as { statusCode?: number }).statusCode;
+    const status = code && code < 500 ? code : 500;
+    return reply.code(status).send({ error: status === 500 ? "internal_error" : "bad_request" });
+  });
 
   return app;
 }

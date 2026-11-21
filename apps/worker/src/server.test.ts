@@ -1,46 +1,142 @@
+import { HealthResponse, TemplateManifest } from "@pocketdesk/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { HealthResponse } from "@pocketdesk/core";
 import { buildServer } from "./server.js";
+import { FakeRuntime } from "./workspaces/fake-runtime.js";
+import { WorkspaceService } from "./workspaces/service.js";
 
 const TOKEN = "test-token-0123456789";
+const auth = { authorization: `Bearer ${TOKEN}` };
+const templates = new Map([
+  [
+    "python-ds",
+    TemplateManifest.parse({
+      name: "python-ds",
+      title: "Python",
+      description: "d",
+      kind: "code",
+      uiPort: 8080,
+      startCommand: ["sleep", "infinity"],
+    }),
+  ],
+]);
+
 let app: ReturnType<typeof buildServer> | undefined;
+function make() {
+  const runtime = new FakeRuntime();
+  app = buildServer({ workerToken: TOKEN, service: new WorkspaceService(runtime), templates });
+  return { app, runtime };
+}
 
 afterEach(async () => {
   await app?.close();
   app = undefined;
 });
 
-describe("worker server", () => {
+describe("worker server basics", () => {
   it("refuses to start without a strong token", () => {
-    expect(() => buildServer({ workerToken: "short" })).toThrow();
+    expect(() =>
+      buildServer({
+        workerToken: "short",
+        service: new WorkspaceService(new FakeRuntime()),
+        templates,
+      }),
+    ).toThrow();
   });
 
-  it("serves a valid /health response", async () => {
-    app = buildServer({ workerToken: TOKEN });
+  it("serves a valid /health response without a token", async () => {
+    const { app } = make();
     const res = await app.inject({ method: "GET", url: "/health" });
     expect(res.statusCode).toBe(200);
     expect(HealthResponse.safeParse(res.json()).success).toBe(true);
   });
 
-  it("rejects internal routes without the token", async () => {
-    app = buildServer({ workerToken: TOKEN });
-    const none = await app.inject({ method: "GET", url: "/v1/whoami" });
-    const wrong = await app.inject({
-      method: "GET",
-      url: "/v1/whoami",
-      headers: { authorization: "Bearer wrong-token-0123456789" },
+  it("rejects internal routes without the right token", async () => {
+    const { app } = make();
+    for (const headers of [{}, { authorization: "Bearer wrong-token-0123456789" }]) {
+      const res = await app.inject({ method: "POST", url: "/v1/workspaces/my-app/start", headers });
+      expect(res.statusCode).toBe(401);
+    }
+  });
+});
+
+describe("workspace routes", () => {
+  it("starts, reports and stops a workspace", async () => {
+    const { app } = make();
+    const start = await app.inject({
+      method: "POST",
+      url: "/v1/workspaces/my-app/start",
+      headers: auth,
+      payload: { ownerId: "user-1", template: "python-ds" },
     });
-    expect(none.statusCode).toBe(401);
-    expect(wrong.statusCode).toBe(401);
+    expect(start.statusCode).toBe(200);
+    expect(start.json()).toMatchObject({ workspaceId: "my-app", upstream: "pd-ws-my-app:8080" });
+
+    const status = await app.inject({ method: "GET", url: "/v1/workspaces/my-app", headers: auth });
+    expect(status.json()).toEqual({ workspaceId: "my-app", state: "running" });
+
+    const stop = await app.inject({
+      method: "POST",
+      url: "/v1/workspaces/my-app/stop",
+      headers: auth,
+    });
+    expect(stop.statusCode).toBe(204);
+    const after = await app.inject({ method: "GET", url: "/v1/workspaces/my-app", headers: auth });
+    expect(after.json().state).toBe("missing");
   });
 
-  it("accepts internal routes with the token", async () => {
-    app = buildServer({ workerToken: TOKEN });
+  it("rejects unsafe workspace ids and owner ids", async () => {
+    const { app, runtime } = make();
+    for (const [url, ownerId] of [
+      ["/v1/workspaces/..%2Fetc/start", "user-1"],
+      ["/v1/workspaces/My_App/start", "user-1"],
+      ["/v1/workspaces/my-app/start", "../../root"],
+    ] as const) {
+      const res = await app.inject({
+        method: "POST",
+        url,
+        headers: auth,
+        payload: { ownerId, template: "python-ds" },
+      });
+      expect(res.statusCode).toBe(400);
+    }
+    expect(runtime.calls).toEqual([]);
+  });
+
+  it("returns 404 for an unknown template", async () => {
+    const { app } = make();
     const res = await app.inject({
-      method: "GET",
-      url: "/v1/whoami",
-      headers: { authorization: `Bearer ${TOKEN}` },
+      method: "POST",
+      url: "/v1/workspaces/my-app/start",
+      headers: auth,
+      payload: { ownerId: "user-1", template: "nope" },
     });
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("rejects limits above the allowed maximum", async () => {
+    const { app } = make();
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/workspaces/my-app/start",
+      headers: auth,
+      payload: { ownerId: "user-1", template: "python-ds", limits: { cpus: 64 } },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("hides internal errors from the caller", async () => {
+    const runtime = new FakeRuntime();
+    runtime.run = async () => {
+      throw new Error("docker: /var/lib/secret-path exploded");
+    };
+    app = buildServer({ workerToken: TOKEN, service: new WorkspaceService(runtime), templates });
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/workspaces/my-app/start",
+      headers: auth,
+      payload: { ownerId: "user-1", template: "python-ds" },
+    });
+    expect(res.statusCode).toBe(500);
+    expect(res.body).not.toContain("secret-path");
   });
 });

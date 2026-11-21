@@ -1,0 +1,43 @@
+import type { ContainerRuntime, RuntimeState } from "./runtime.js";
+import type { ContainerSpec } from "./spec.js";
+
+/** In-memory ContainerRuntime for unit tests. Records every call. */
+export class FakeRuntime implements ContainerRuntime {
+  calls: string[] = [];
+  specs: ContainerSpec[] = [];
+  networks = new Set<string>();
+  volumes = new Set<string>();
+  containers = new Map<string, RuntimeState>();
+  constructor(private readonly gvisor = false) {}
+
+  async hasGvisor() {
+    this.calls.push("hasGvisor");
+    return this.gvisor;
+  }
+  async ensureNetwork(id: string) {
+    this.calls.push(`ensureNetwork:${id}`);
+    this.networks.add(id);
+  }
+  async removeNetwork(id: string) {
+    this.calls.push(`removeNetwork:${id}`);
+    this.networks.delete(id);
+  }
+  async ensureVolume(name: string) {
+    this.calls.push(`ensureVolume:${name}`);
+    this.volumes.add(name);
+  }
+  async run(spec: ContainerSpec) {
+    this.calls.push(`run:${spec.name}`);
+    this.specs.push(spec);
+    const id = spec.Labels["dev.pocketdesk.workspace"];
+    this.containers.set(id, "running");
+    return `cid-${id}`;
+  }
+  async stopAndRemove(id: string) {
+    this.calls.push(`stop:${id}`);
+    this.containers.delete(id);
+  }
+  async state(id: string): Promise<RuntimeState> {
+    return this.containers.get(id) ?? "missing";
+  }
+}

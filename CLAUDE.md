@@ -36,6 +36,13 @@ tunnel URL with no domain. Every workspace path still gets its own auth check.
 - **Email magic links are free in dev**: the link prints to the server console. Disabled in
   production unless `EMAIL_DEV_LOG=1` (single-user host) until an SMTP sender is added.
 
+- **One zod version (v3) across the monorepo**: schemas from `@pocketdesk/core` are composed in
+  other packages, and mixing zod 3 and 4 breaks at runtime.
+- **Workspace containers** are built by `buildContainerSpec` (`apps/worker/src/workspaces/spec.ts`).
+  Its security invariants are pinned by `spec.test.ts` and the real-Docker test
+  (`DOCKER_TESTS=1 pnpm test`). Names: container `pd-ws-<id>`, network `pd-net-<id>`,
+  home volume `pd-home-<ownerId>` (kept on stop; LUKS-encrypted from M2).
+
 ## Rules (do not break these)
 
 1. Workspaces never get the Docker socket, `--privileged`, or host networking.
@@ -56,6 +63,7 @@ pnpm dev              # full stack in docker compose (Postgres, MinIO, Caddy, we
 pnpm dev:down         # stop it
 pnpm dev:local        # web + worker on the host without Docker (for quick UI work)
 pnpm lint && pnpm typecheck && pnpm test && pnpm build   # what CI runs
+DOCKER_TESTS=1 pnpm test   # also run real-Docker integration tests
 ```
 
 ## How we work

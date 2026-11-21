@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M1-T1 — sign-in and data model** done. Next: M1-T2 (start and stop a workspace).
+> Status: **M1-T2 — worker starts and stops hardened workspace containers** done. Next: M1-T3 (Caddy routing and per-workspace auth).
 
 ## Quick start (dev)
 
@@ -32,6 +32,16 @@ Open <https://pocketdesk.localhost> (accept Caddy's local certificate the first 
 
 Without Docker (quick UI work): `pnpm --filter @pocketdesk/core build && pnpm dev:local`
 → web on :3000, worker on :4000 (set `WORKER_TOKEN` in your shell).
+
+## Worker API (internal, needs `Authorization: Bearer $WORKER_TOKEN`)
+
+| Method | Path                       | Body                             | Result                                                  |
+| ------ | -------------------------- | -------------------------------- | ------------------------------------------------------- |
+| POST   | `/v1/workspaces/:id/start` | `{ ownerId, template, limits? }` | `{ workspaceId, containerId, runtime, upstream }`       |
+| POST   | `/v1/workspaces/:id/stop`  | —                                | 204                                                     |
+| GET    | `/v1/workspaces/:id`       | —                                | `{ workspaceId, state: running \| stopped \| missing }` |
+
+Build the python-ds image before starting one: `docker build -t pocketdesk/python-ds templates/python-ds`.
 
 ## Checks (same as CI)
 
