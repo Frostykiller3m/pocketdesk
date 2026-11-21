@@ -8,6 +8,7 @@ import {
   type TemplateManifest,
 } from "@pocketdesk/core";
 import { capOutput, COLLECT_SCRIPT } from "./workspaces/collect.js";
+import { FsError, WorkspaceFiles } from "./workspaces/files.js";
 import type { ImageBuilder } from "./workspaces/image-builder.js";
 import { isValidSecretName, MAX_SECRET_BYTES, MAX_SECRETS } from "./workspaces/secrets.js";
 import type { SetupRunner } from "./workspaces/setup-runner.js";
@@ -175,6 +176,66 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
       });
 
       // Session activity for the recap (read-only, capped). Called by web just before stop.
+      // ---- Files (MCP tools). Owner-checked, running workspaces only, confined to home. ----
+      const files = opts.runtime ? new WorkspaceFiles(opts.runtime) : undefined;
+      const FilesBody = z.object({
+        ownerId: OwnerId,
+        path: z.string().max(4096).default("."),
+        maxBytes: z
+          .number()
+          .int()
+          .min(1)
+          .max(1024 * 1024)
+          .optional(),
+        query: z.string().min(1).max(500).optional(),
+        glob: z
+          .string()
+          .max(100)
+          .regex(/^[\w.*?\-[\]{},]*$/)
+          .optional(),
+        limit: z.number().int().min(1).max(1000).optional(),
+        contentBase64: z
+          .string()
+          .max(7 * 1024 * 1024)
+          .optional(),
+      });
+      api.post("/workspaces/:id/files/:op", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        const op = (req.params as { op?: string }).op;
+        const body = FilesBody.safeParse(req.body);
+        if (!params.success || !body.success || !files || !opts.runtime)
+          return reply.code(400).send({ error: "invalid_request" });
+        const id = params.data.id;
+        if ((await opts.runtime.ownerOf(id)) !== body.data.ownerId)
+          return reply.code(404).send({ error: "not_found" });
+        if ((await opts.service.status(id)) !== "running")
+          return reply
+            .code(409)
+            .send({ error: "not_running", message: "The workspace isn't running" });
+        const b = body.data;
+        try {
+          if (op === "read") return await files.read(id, b.path, b.maxBytes);
+          if (op === "list") return await files.list(id, b.path, b.limit);
+          if (op === "search" && b.query)
+            return await files.search(id, b.query, b.path, b.glob, b.limit);
+          if (op === "write" && b.contentBase64 !== undefined)
+            return await files.write(id, b.path, Buffer.from(b.contentBase64, "base64"));
+          return reply.code(400).send({ error: "invalid_request" });
+        } catch (err) {
+          if (err instanceof FsError) {
+            const status = {
+              escape: 403,
+              not_found: 404,
+              is_dir: 400,
+              not_running: 409,
+              failed: 500,
+            }[err.code];
+            return reply.code(status).send({ error: err.code, message: err.message });
+          }
+          throw err;
+        }
+      });
+
       api.post("/workspaces/:id/collect", async (req, reply) => {
         const params = Params.safeParse(req.params);
         if (!params.success || !opts.runtime)

@@ -5,7 +5,9 @@ import {
   type SetupState,
   type StartBody,
   type TemplateInfo,
+  type FilesOps,
   type WorkerApi,
+  WorkerError,
 } from "./worker-client";
 
 /** In-memory worker for tests. */
@@ -39,6 +41,77 @@ export class FakeWorker implements WorkerApi {
       upstream: `pd-ws-${id}:8080`,
     };
   }
+  /** Files per workspace (path relative to home -> content), for MCP tool tests. */
+  fs = new Map<string, Map<string, string>>();
+  async files<O extends keyof FilesOps>(
+    id: string,
+    op: O,
+    body: FilesOps[O]["in"],
+  ): Promise<FilesOps[O]["out"]> {
+    this.calls.push(`files:${op}:${id}`);
+    if (!this.running.has(id)) throw new WorkerError("not running", 409);
+    const files = this.fs.get(id) ?? new Map<string, string>();
+    this.fs.set(id, files);
+    const norm = (p: string) => {
+      const parts: string[] = [];
+      for (const seg of p.replace(/^\/home\/pocketdesk\/?/, "").split("/")) {
+        if (seg === "" || seg === ".") continue;
+        if (seg === "..") {
+          if (!parts.pop()) throw new WorkerError("escape", 403);
+        } else parts.push(seg);
+      }
+      if (p.startsWith("/") && !p.startsWith("/home/pocketdesk"))
+        throw new WorkerError("escape", 403);
+      return parts.join("/");
+    };
+    const b = body as { path: string; query?: string; contentBase64?: string; maxBytes?: number };
+    const path = norm(b.path);
+    if (op === "read") {
+      const c = files.get(path);
+      if (c === undefined) throw new WorkerError("not found", 404);
+      const max = b.maxBytes ?? 256 * 1024;
+      return {
+        path,
+        size: c.length,
+        truncated: c.length > max,
+        binary: c.includes("\0"),
+        content: c.slice(0, max),
+      } as FilesOps[O]["out"];
+    }
+    if (op === "list") {
+      const prefix = path ? `${path}/` : "";
+      const names = new Map<string, "file" | "dir">();
+      for (const f of files.keys())
+        if (f.startsWith(prefix)) {
+          const rest = f.slice(prefix.length).split("/");
+          names.set(rest[0]!, rest.length > 1 ? "dir" : "file");
+        }
+      return {
+        path: path || ".",
+        entries: [...names].map(([name, type]) => ({
+          name,
+          type,
+          size: 0,
+          modified: new Date(0).toISOString(),
+        })),
+        truncated: false,
+      } as FilesOps[O]["out"];
+    }
+    if (op === "search") {
+      const matches = [...files].flatMap(([file, c]) =>
+        c
+          .split("\n")
+          .flatMap((text, i) =>
+            text.includes(b.query ?? "") ? [{ file, line: i + 1, text }] : [],
+          ),
+      );
+      return { query: b.query, path: path || ".", matches, truncated: false } as FilesOps[O]["out"];
+    }
+    const content = Buffer.from(b.contentBase64 ?? "", "base64").toString();
+    files.set(path, content);
+    return { path, bytes: content.length } as FilesOps[O]["out"];
+  }
+
   async stop(id: string) {
     this.calls.push(`stop:${id}`);
     if (this.failStop) throw new Error("stop failed");

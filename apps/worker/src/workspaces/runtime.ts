@@ -3,6 +3,21 @@ import { LABELS, names, type ContainerSpec } from "./spec.js";
 
 export type RuntimeState = "running" | "stopped" | "missing";
 
+export interface ExecCaptureOptions {
+  input?: Buffer;
+  maxBytes: number;
+  timeoutS: number;
+  cwd?: string;
+  env?: string[];
+}
+export interface ExecCaptureResult {
+  exitCode: number;
+  stdout: Buffer;
+  stderr: Buffer;
+  truncated: boolean;
+  timedOut: boolean;
+}
+
 /** The small slice of Docker the worker uses. A fake implements it in unit tests. */
 export interface ContainerRuntime {
   hasGvisor(): Promise<boolean>;
@@ -28,6 +43,15 @@ export interface ContainerRuntime {
     input: Buffer | undefined,
     onLine: (line: string) => void,
   ): Promise<number>;
+  /**
+   * Run a command as the workspace user and capture stdout/stderr separately, each capped at
+   * maxBytes. The command is wrapped in `timeout -s KILL` so a runaway process dies.
+   */
+  execCapture(
+    workspaceId: string,
+    cmd: string[],
+    opts: ExecCaptureOptions,
+  ): Promise<ExecCaptureResult>;
   imageExists(tag: string): Promise<boolean>;
   /** Build an image from a Dockerfile string. Streams build output lines. */
   buildImage(tag: string, dockerfile: string, onLine: (line: string) => void): Promise<void>;
@@ -223,6 +247,85 @@ export class DockerRuntime implements ContainerRuntime {
       await new Promise((r) => setTimeout(r, 50));
     }
     return 1;
+  }
+
+  async execCapture(
+    workspaceId: string,
+    cmd: string[],
+    opts: ExecCaptureOptions,
+  ): Promise<ExecCaptureResult> {
+    const container = this.docker.getContainer(names.container(workspaceId));
+    const e = await container.exec({
+      Cmd: ["timeout", "-s", "KILL", String(Math.max(1, Math.round(opts.timeoutS))), ...cmd],
+      AttachStdin: true,
+      AttachStdout: true,
+      AttachStderr: true,
+      ...(opts.cwd ? { WorkingDir: opts.cwd } : {}),
+      ...(opts.env ? { Env: opts.env } : {}),
+    });
+    const stream = await e.start({ hijack: true, stdin: true });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let outLen = 0;
+    let errLen = 0;
+    let truncated = false;
+    let buf = Buffer.alloc(0);
+    await new Promise<void>((resolve, reject) => {
+      // Hard stop slightly after the in-container timeout, in case the stream hangs.
+      const guard = setTimeout(
+        () => {
+          stream.destroy();
+          resolve();
+        },
+        (opts.timeoutS + 5) * 1000,
+      );
+      stream.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 8) {
+          const len = buf.readUInt32BE(4);
+          if (buf.length < 8 + len) break;
+          const payload = buf.subarray(8, 8 + len);
+          if (buf[0] === 2) {
+            const room = opts.maxBytes - errLen;
+            if (room > 0) err.push(payload.subarray(0, room));
+            if (payload.length > room) truncated = true;
+            errLen += Math.min(payload.length, Math.max(room, 0));
+          } else {
+            const room = opts.maxBytes - outLen;
+            if (room > 0) out.push(payload.subarray(0, room));
+            if (payload.length > room) truncated = true;
+            outLen += Math.min(payload.length, Math.max(room, 0));
+          }
+          buf = buf.subarray(8 + len);
+        }
+      });
+      stream.on("end", () => {
+        clearTimeout(guard);
+        resolve();
+      });
+      stream.on("error", (e2) => {
+        clearTimeout(guard);
+        reject(e2);
+      });
+      stream.write(opts.input ?? Buffer.alloc(0));
+      (stream as unknown as { end: () => void }).end();
+    });
+    let exitCode = 1;
+    for (let i = 0; i < 100; i++) {
+      const info = await e.inspect();
+      if (!info.Running) {
+        exitCode = info.ExitCode ?? 1;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return {
+      exitCode,
+      stdout: Buffer.concat(out),
+      stderr: Buffer.concat(err),
+      truncated,
+      timedOut: exitCode === 137 || exitCode === 124,
+    };
   }
 
   async imageExists(tag: string): Promise<boolean> {

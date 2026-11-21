@@ -275,7 +275,12 @@ export class WorkspaceService {
   }
 
   /** Replace any of the user's vault secret values that appear in log lines. */
-  private async mask(userId: string, lines: string[]): Promise<string[]> {
+  /** Replace the user's vault values with ••• (for anything shown to a person or an agent). */
+  async maskText(userId: string, text: string): Promise<string> {
+    return (await this.mask(userId, [text]))[0] ?? "";
+  }
+
+  async mask(userId: string, lines: string[]): Promise<string[]> {
     const secrets: Record<string, string> =
       (await this.secretsFor?.(userId).catch(() => ({}))) ?? {};
     const values = Object.values(secrets).filter((v) => v.length >= 4);

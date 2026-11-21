@@ -61,6 +61,34 @@ export class FakeRuntime implements ContainerRuntime {
   images = new Set<string>();
   builds: { tag: string; dockerfile: string }[] = [];
   buildFails = false;
+  captures: { id: string; cmd: string[]; input?: string; timeoutS: number }[] = [];
+  /** Test hook: what execCapture returns for a command. */
+  onCapture: (
+    cmd: string[],
+    input?: string,
+  ) => {
+    exitCode?: number;
+    stdout?: string;
+    stderr?: string;
+    timedOut?: boolean;
+  } = () => ({ exitCode: 0 });
+  async execCapture(
+    id: string,
+    cmd: string[],
+    opts: { input?: Buffer; maxBytes: number; timeoutS: number },
+  ) {
+    this.captures.push({ id, cmd, input: opts.input?.toString(), timeoutS: opts.timeoutS });
+    const r = this.onCapture(cmd, opts.input?.toString());
+    const stdout = Buffer.from(r.stdout ?? "");
+    const stderr = Buffer.from(r.stderr ?? "");
+    return {
+      exitCode: r.exitCode ?? 0,
+      stdout: stdout.subarray(0, opts.maxBytes),
+      stderr: stderr.subarray(0, opts.maxBytes),
+      truncated: stdout.length > opts.maxBytes || stderr.length > opts.maxBytes,
+      timedOut: r.timedOut ?? false,
+    };
+  }
   execScripts: string[] = [];
   execStreamExit = 0;
   async execStream(
