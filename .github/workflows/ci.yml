@@ -128,6 +128,19 @@ jobs:
           NODE_PATH="$(npm root -g)" node test/pwa-check.mjs
           NODE_PATH="$(npm root -g)" node test/e2e-qr.mjs
           INSPECTOR=1 node test/e2e-mcp.mjs
+          pkill -f next-server || true
+      - name: Full user journey in a browser (headless, then headed under Xvfb)
+        env:
+          DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
+        run: |
+          export NODE_PATH="$(npm root -g)"
+          test/e2e-journey.sh
+          HEADED=1 xvfb-run -a test/e2e-journey.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: journey-screenshots
+          path: test-results/journey/
 
   compose:
     runs-on: ubuntu-latest

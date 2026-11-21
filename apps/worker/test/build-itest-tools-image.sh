@@ -3,8 +3,10 @@
 # build + setup flows can run against real Docker without registry or network access.
 set -euo pipefail
 TAG="${1:-pocketdesk-itest/tools:latest}"
+# BASE: image to add the stand-ins to (default: the scratch itest image, built here).
+BASE="${BASE:-pocketdesk-itest/itest:latest}"
 DIR="$(mktemp -d)"; trap 'rm -rf "$DIR"' EXIT
-"$(dirname "$0")/build-itest-image.sh" pocketdesk-itest/itest:latest >/dev/null
+[ "$BASE" != pocketdesk-itest/itest:latest ] || "$(dirname "$0")/build-itest-image.sh" pocketdesk-itest/itest:latest >/dev/null
 cp "$(readlink -f /bin/rm)" "$DIR/rm"
 cat > "$DIR/apt-get" <<'SH'
 #!/bin/sh
@@ -23,8 +25,8 @@ case "$1" in
 esac
 SH
 chmod +x "$DIR/apt-get" "$DIR/git"
-cat > "$DIR/Dockerfile" <<'DF'
-FROM pocketdesk-itest/itest:latest
+cat > "$DIR/Dockerfile" <<DF
+FROM $BASE
 COPY rm /bin/rm
 COPY apt-get /usr/bin/apt-get
 COPY git /usr/bin/git
