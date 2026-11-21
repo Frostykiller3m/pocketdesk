@@ -57,6 +57,13 @@
       "when": 1795275148617,
       "tag": "0007_recaps",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795275924535,
+      "tag": "0008_repo_tour",
+      "breakpoints": true
     }
   ]
 }

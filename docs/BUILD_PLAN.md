@@ -77,7 +77,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
   dashboard. Per-user opt-out. Burn everything deletes recaps.
   ```
 
-- [ ] **M3-T5 · Explain this repo**
+- [x] **M3-T5 · Explain this repo**
       Done when: first open of a repo workspace shows a 5-line tour, cached per commit.
 
   ```text

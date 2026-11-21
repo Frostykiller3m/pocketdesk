@@ -7,6 +7,7 @@ import { BurnDialog, CertificateList, type CertificateView } from "./burn";
 import { Recaps } from "./recaps";
 import { Secrets } from "./secrets";
 import { SetupPanel } from "./setup-panel";
+import { TourPanel } from "./tour";
 
 const BUSY = new Set(["starting", "stopping", "creating", "burning"]);
 
@@ -57,6 +58,7 @@ export function Dashboard() {
   const [certs, setCerts] = useState<CertificateView[]>([]);
   const [lastCert, setLastCert] = useState<CertificateView | null>(null);
   const [logFor, setLogFor] = useState<string | null>(null);
+  const [tourFor, setTourFor] = useState<string | null>(null);
 
   const loadCerts = useCallback(async () => {
     const d = await api<{ certificates: CertificateView[] }>("GET", "/api/certificates");
@@ -227,7 +229,16 @@ export function Dashboard() {
                         : "Setup log"}
                   </button>
                 )}
+                {w.repoUrl && (
+                  <button
+                    onClick={() => setTourFor(tourFor === w.id ? null : w.id)}
+                    className="rounded-md px-3 py-1.5 text-sm hover:bg-zinc-100"
+                  >
+                    About
+                  </button>
+                )}
                 {logFor === w.id && <SetupPanel id={w.id} onChanged={() => void refresh()} />}
+                {tourFor === w.id && <TourPanel id={w.id} onClose={() => setTourFor(null)} />}
                 <button
                   disabled={busy}
                   onClick={() => setBurning(w)}

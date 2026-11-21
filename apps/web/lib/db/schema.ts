@@ -125,6 +125,8 @@ export const workspaces = pgTable(
     setupStatus: text("setup_status").$type<"running" | "done" | "failed">(),
     /** Last 200 lines of the image build / setup log, secrets masked. */
     setupLog: text("setup_log"),
+    /** Claude's short tour of the repo at repoSha, wrapped (private repos are private). */
+    tourWrapped: text("tour_wrapped"),
   },
   (t) => [index("workspace_owner_idx").on(t.ownerId), index("workspace_status_idx").on(t.status)],
 );
