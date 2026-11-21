@@ -1,3 +1,5 @@
+import { getOrCreateHomeKey } from "../crypto/home-key";
+import { masterKeyFrom } from "../crypto/wrap";
 import { getDb } from "../db/client";
 import { ActivityTracker } from "./reaper";
 import { WorkspaceService } from "./service";
@@ -15,7 +17,9 @@ export function workerClient(): WorkerApi {
   return worker;
 }
 export function workspaceService(): WorkspaceService {
-  service ??= new WorkspaceService(getDb(), workerClient());
+  service ??= new WorkspaceService(getDb(), workerClient(), undefined, (userId) =>
+    getOrCreateHomeKey(getDb(), masterKeyFrom(process.env.VAULT_MASTER_KEY), userId),
+  );
   return service;
 }
 export function activityTracker(): ActivityTracker {

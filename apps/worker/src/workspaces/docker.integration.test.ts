@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DockerRuntime } from "./runtime.js";
+import { VolumeHomeStore } from "../storage/home-store.js";
 import { WorkspaceService } from "./service.js";
 import { names } from "./spec.js";
 
@@ -48,7 +49,8 @@ async function exec(containerId: string, cmd: string[]): Promise<string> {
 }
 
 describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
-  const svc = new WorkspaceService(new DockerRuntime(docker), {
+  const rt = new DockerRuntime(docker);
+  const svc = new WorkspaceService(rt, new VolumeHomeStore((n, o) => rt.ensureVolume(n, o)), {
     imagePrefix: "pocketdesk-itest",
     stopTimeoutS: 1,
   });

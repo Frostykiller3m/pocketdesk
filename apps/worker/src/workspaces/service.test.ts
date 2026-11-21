@@ -1,6 +1,7 @@
 import { TemplateManifest } from "@pocketdesk/core";
 import { describe, expect, it } from "vitest";
 import { FakeRuntime } from "./fake-runtime.js";
+import { VolumeHomeStore } from "../storage/home-store.js";
 import { WorkspaceService } from "./service.js";
 
 const template = TemplateManifest.parse({
@@ -13,14 +14,14 @@ const template = TemplateManifest.parse({
 });
 
 describe("WorkspaceService", () => {
-  it("creates the network and home volume before running the container", async () => {
+  it("creates the home volume and network before running the container", async () => {
     const rt = new FakeRuntime();
-    const svc = new WorkspaceService(rt);
+    const svc = new WorkspaceService(rt, new VolumeHomeStore((n) => rt.ensureVolume(n)));
     const res = await svc.start({ workspaceId: "ws-one", ownerId: "u1", template });
     expect(rt.calls).toEqual([
       "hasGvisor",
-      "ensureNetwork:ws-one",
       "ensureVolume:pd-home-u1",
+      "ensureNetwork:ws-one",
       "run:pd-ws-ws-one",
     ]);
     expect(res).toMatchObject({ runtime: "runc", upstream: "pd-ws-ws-one:8080" });
@@ -29,7 +30,9 @@ describe("WorkspaceService", () => {
 
   it("joins the Caddy edge to the workspace network on start and leaves on stop", async () => {
     const rt = new FakeRuntime();
-    const svc = new WorkspaceService(rt, { edgeContainer: "pocketdesk-caddy" });
+    const svc = new WorkspaceService(rt, new VolumeHomeStore((n) => rt.ensureVolume(n)), {
+      edgeContainer: "pocketdesk-caddy",
+    });
     await svc.start({ workspaceId: "ws-edge", ownerId: "u1", template });
     expect(rt.connected.has("ws-edge:pocketdesk-caddy")).toBe(true);
     await svc.stop("ws-edge");
@@ -44,7 +47,7 @@ describe("WorkspaceService", () => {
 
   it("uses gVisor when the host has it, and checks only once", async () => {
     const rt = new FakeRuntime(true);
-    const svc = new WorkspaceService(rt);
+    const svc = new WorkspaceService(rt, new VolumeHomeStore((n) => rt.ensureVolume(n)));
     await svc.start({ workspaceId: "ws-a", ownerId: "u1", template });
     await svc.start({ workspaceId: "ws-b", ownerId: "u1", template });
     expect(rt.specs.every((s) => s.HostConfig.Runtime === "runsc")).toBe(true);
@@ -53,7 +56,7 @@ describe("WorkspaceService", () => {
 
   it("stop removes the container and its network but keeps the home volume", async () => {
     const rt = new FakeRuntime();
-    const svc = new WorkspaceService(rt);
+    const svc = new WorkspaceService(rt, new VolumeHomeStore((n) => rt.ensureVolume(n)));
     await svc.start({ workspaceId: "ws-two", ownerId: "u2", template });
     await svc.stop("ws-two");
     expect(await svc.status("ws-two")).toBe("missing");
@@ -63,7 +66,7 @@ describe("WorkspaceService", () => {
 
   it("serialises start and stop on the same workspace", async () => {
     const rt = new FakeRuntime();
-    const svc = new WorkspaceService(rt);
+    const svc = new WorkspaceService(rt, new VolumeHomeStore((n) => rt.ensureVolume(n)));
     await Promise.all([
       svc.start({ workspaceId: "ws-race", ownerId: "u3", template }),
       svc.stop("ws-race"),

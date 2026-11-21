@@ -52,6 +52,9 @@ services:
       PORT: "4000"
       TEMPLATES_DIR: /templates
       EDGE_CONTAINER: pocketdesk-caddy
+      # Dev default: plain volumes. LUKS homes need a Linux host with the worker running as root
+      # (privileged here, or as a systemd service in M6).
+      HOME_STORAGE: ${HOME_STORAGE:-volume}
     volumes:
       # The worker (only) talks to Docker. Workspaces never get this socket.
       - /var/run/docker.sock:/var/run/docker.sock

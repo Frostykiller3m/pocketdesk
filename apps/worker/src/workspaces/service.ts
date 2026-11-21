@@ -1,3 +1,4 @@
+import type { HomeStore } from "../storage/home-store.js";
 import type { ContainerRuntime, RuntimeState } from "./runtime.js";
 import { buildContainerSpec, names, type RuntimeOptions, type WorkspaceRequest } from "./spec.js";
 
@@ -5,17 +6,24 @@ export interface StartResult {
   workspaceId: string;
   containerId: string;
   runtime: "runsc" | "runc";
-  /** Hostname:port Caddy proxies /ws/<id>/ to (M1-T3). */
+  /** Hostname:port Caddy proxies /ws/<id>/ to. */
   upstream: string;
+  homeStorage: "volume" | "luks";
 }
 
-/** Orchestrates one workspace's lifecycle. Serialises operations per workspace. */
+export interface StartRequest extends Omit<WorkspaceRequest, "home"> {
+  /** The owner's home key (LUKS passphrase). Zeroed after use. Required for LUKS homes. */
+  homeKey?: Buffer;
+}
+
+/** Orchestrates one workspace's lifecycle. Serialises operations per workspace and per owner. */
 export class WorkspaceService {
   private readonly locks = new Map<string, Promise<unknown>>();
   private gvisor: boolean | undefined;
 
   constructor(
     private readonly runtime: ContainerRuntime,
+    private readonly homes: HomeStore,
     private readonly opts: Omit<RuntimeOptions, "runtime"> & {
       stopTimeoutS?: number;
       /** Container name of the Caddy edge, joined to each workspace network. */
@@ -23,14 +31,14 @@ export class WorkspaceService {
     } = {},
   ) {}
 
-  private async withLock<T>(workspaceId: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.locks.get(workspaceId) ?? Promise.resolve();
+  private async withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(key) ?? Promise.resolve();
     const next = prev.catch(() => undefined).then(fn);
-    this.locks.set(workspaceId, next);
+    this.locks.set(key, next);
     try {
       return await next;
     } finally {
-      if (this.locks.get(workspaceId) === next) this.locks.delete(workspaceId);
+      if (this.locks.get(key) === next) this.locks.delete(key);
     }
   }
 
@@ -39,30 +47,55 @@ export class WorkspaceService {
     return this.gvisor ? "runsc" : "runc";
   }
 
-  start(req: WorkspaceRequest): Promise<StartResult> {
-    return this.withLock(req.workspaceId, async () => {
-      const runtime = await this.pickRuntime();
-      const spec = buildContainerSpec(req, { ...this.opts, runtime });
-      await this.runtime.ensureNetwork(req.workspaceId);
-      await this.runtime.ensureVolume(names.homeVolume(req.ownerId), req.ownerId);
-      const containerId = await this.runtime.run(spec);
-      if (this.opts.edgeContainer)
-        await this.runtime.connect(req.workspaceId, this.opts.edgeContainer);
-      return {
-        workspaceId: req.workspaceId,
-        containerId,
-        runtime,
-        upstream: `${names.container(req.workspaceId)}:${req.template.uiPort}`,
-      };
-    });
+  start(req: StartRequest): Promise<StartResult> {
+    // Lock order is always workspace, then owner (a home is opened/closed one operation at a time).
+    return this.withLock(`ws:${req.workspaceId}`, () =>
+      this.withLock(`owner:${req.ownerId}`, async () => {
+        const runtime = await this.pickRuntime();
+        const diskGb = req.limits?.diskGb ?? req.template.limits.diskGb;
+        let home;
+        try {
+          home = await this.homes.acquire(req.ownerId, req.homeKey, diskGb);
+        } finally {
+          req.homeKey?.fill(0);
+        }
+        try {
+          const spec = buildContainerSpec({ ...req, home }, { ...this.opts, runtime });
+          await this.runtime.ensureNetwork(req.workspaceId);
+          const containerId = await this.runtime.run(spec);
+          if (this.opts.edgeContainer)
+            await this.runtime.connect(req.workspaceId, this.opts.edgeContainer);
+          return {
+            workspaceId: req.workspaceId,
+            containerId,
+            runtime,
+            upstream: `${names.container(req.workspaceId)}:${req.template.uiPort}`,
+            homeStorage: this.homes.kind,
+          };
+        } catch (err) {
+          await this.runtime.stopAndRemove(req.workspaceId, 1).catch(() => undefined);
+          if ((await this.runtime.countRunning(req.ownerId).catch(() => 1)) === 0) {
+            await this.homes.release(req.ownerId).catch(() => undefined);
+          }
+          throw err;
+        }
+      }),
+    );
   }
 
   stop(workspaceId: string): Promise<void> {
-    return this.withLock(workspaceId, async () => {
-      await this.runtime.stopAndRemove(workspaceId, this.opts.stopTimeoutS ?? 10);
-      if (this.opts.edgeContainer)
-        await this.runtime.disconnect(workspaceId, this.opts.edgeContainer);
-      await this.runtime.removeNetwork(workspaceId);
+    return this.withLock(`ws:${workspaceId}`, async () => {
+      const ownerId = await this.runtime.ownerOf(workspaceId);
+      const inner = async () => {
+        await this.runtime.stopAndRemove(workspaceId, this.opts.stopTimeoutS ?? 10);
+        if (this.opts.edgeContainer)
+          await this.runtime.disconnect(workspaceId, this.opts.edgeContainer);
+        await this.runtime.removeNetwork(workspaceId);
+        // Lock the home when the owner's last workspace stops.
+        if (ownerId && (await this.runtime.countRunning(ownerId)) === 0)
+          await this.homes.release(ownerId);
+      };
+      return ownerId ? this.withLock(`owner:${ownerId}`, inner) : inner();
     });
   }
 

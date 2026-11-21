@@ -39,6 +39,7 @@ import postgres from "postgres";
 const sql = postgres(process.env.DATABASE_URL, { max: 1 });
 await sql`delete from workspace`;
 await sql`delete from session`;
+await sql`update "user" set home_key_wrapped = null`; // each run uses a fresh VAULT_MASTER_KEY
 for (const u of ["alice", "bob"]) {
   await sql`insert into "user" (id, email) values (${"u-" + u}, ${u + "@example.com"}) on conflict do nothing`;
   await sql`insert into session ("sessionToken", "userId", expires) values (${"sess-" + u}, ${"u-" + u}, now() + interval '1 day')`;
@@ -59,6 +60,7 @@ WORKER_TOKEN="$TOKEN" TEMPLATES_DIR="$TPL" IMAGE_PREFIX=pocketdesk-itest PORT=40
   node apps/worker/dist/main.js >/tmp/e2e-worker.log 2>&1 &
 (cd apps/web && DATABASE_URL="$DATABASE_URL" AUTH_SECRET="$SECRET" AUTH_URL="https://$APP" PUBLIC_URL="https://$APP" \
   WORKSPACE_URL="https://$WSH" WORKER_URL=http://127.0.0.1:4000 WORKER_TOKEN="$TOKEN" NODE_ENV=production \
+  VAULT_MASTER_KEY="$(openssl rand -base64 32)" \
   IDLE_MINUTES=0.1 REAPER_INTERVAL_SECONDS=2 npx next start -p 3000 >/tmp/e2e-web.log 2>&1 &)
 sudo env WEB_UPSTREAM=127.0.0.1:3000 "$CADDY" run --config infra/Caddyfile --adapter caddyfile >/tmp/e2e-caddy.log 2>&1 &
 for _ in $(seq 1 30); do c -o /dev/null "https://$APP/api/health" && break; sleep 1; done

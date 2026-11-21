@@ -1,4 +1,4 @@
-import type { RuntimeState, TemplateInfo, WorkerApi } from "./worker-client";
+import type { RuntimeState, StartBody, TemplateInfo, WorkerApi } from "./worker-client";
 
 /** In-memory worker for tests. */
 export class FakeWorker implements WorkerApi {
@@ -18,8 +18,10 @@ export class FakeWorker implements WorkerApi {
       },
     ];
   }
-  async start(id: string) {
+  bodies: StartBody[] = [];
+  async start(id: string, body: StartBody) {
     this.calls.push(`start:${id}`);
+    this.bodies.push(body);
     if (this.failStart) throw new Error("docker exploded at /var/lib/secret");
     this.running.add(id);
     return {

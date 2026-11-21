@@ -1,5 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { buildServer } from "./server.js";
+import { LuksHomeStore, VolumeHomeStore, type HomeStore } from "./storage/home-store.js";
+import { makeRunner } from "./storage/runner.js";
 import { DockerRuntime } from "./workspaces/runtime.js";
 import { WorkspaceService } from "./workspaces/service.js";
 import { loadTemplates } from "./workspaces/templates.js";
@@ -10,7 +12,16 @@ const templatesDir =
   process.env.TEMPLATES_DIR ?? fileURLToPath(new URL("../../../templates", import.meta.url));
 
 const templates = await loadTemplates(templatesDir);
-const service = new WorkspaceService(new DockerRuntime(), {
+const docker = new DockerRuntime();
+const homeStorage = process.env.HOME_STORAGE === "luks" ? "luks" : "volume";
+const homes: HomeStore =
+  homeStorage === "luks"
+    ? new LuksHomeStore(
+        makeRunner({ sudo: process.env.HOME_STORE_SUDO === "1" }),
+        process.env.HOME_STORE_DIR,
+      )
+    : new VolumeHomeStore((name, owner) => docker.ensureVolume(name, owner));
+const service = new WorkspaceService(docker, homes, {
   imagePrefix: process.env.IMAGE_PREFIX ?? "pocketdesk",
   imageTag: process.env.IMAGE_TAG ?? "latest",
   edgeContainer: process.env.EDGE_CONTAINER || undefined,
@@ -20,11 +31,15 @@ const app = buildServer({
   workerToken: process.env.WORKER_TOKEN ?? "",
   service,
   templates,
+  homeStorage,
   version: process.env.npm_package_version,
   logger: true,
 });
 
-app.log.info({ templates: [...templates.keys()] }, "templates loaded");
+app.log.info({ templates: [...templates.keys()], homeStorage }, "worker ready");
+if (homeStorage === "volume") {
+  app.log.warn("HOME_STORAGE=volume: homes are NOT encrypted at rest (fine for local dev only)");
+}
 
 app.listen({ port, host }).catch((err) => {
   app.log.error(err);
