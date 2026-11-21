@@ -13,6 +13,7 @@ const templates = await loadTemplates(templatesDir);
 const service = new WorkspaceService(new DockerRuntime(), {
   imagePrefix: process.env.IMAGE_PREFIX ?? "pocketdesk",
   imageTag: process.env.IMAGE_TAG ?? "latest",
+  edgeContainer: process.env.EDGE_CONTAINER || undefined,
 });
 
 const app = buildServer({

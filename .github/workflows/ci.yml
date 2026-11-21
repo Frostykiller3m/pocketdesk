@@ -41,6 +41,39 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: DOCKER_TESTS=1 pnpm vitest run apps/worker/src/workspaces/docker.integration.test.ts
 
+  e2e-routing:
+    # Real Caddy + web + Postgres + a workspace container: checks /ws/<id>/ access control.
+    runs-on: ubuntu-latest
+    needs: check
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pocketdesk
+          POSTGRES_PASSWORD: pocketdesk
+          POSTGRES_DB: pocketdesk
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U pocketdesk" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pocketdesk/core build && pnpm --filter @pocketdesk/web build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Install Caddy
+        run: |
+          curl -sSL -o caddy.tgz https://github.com/caddyserver/caddy/releases/download/v2.10.2/caddy_2.10.2_linux_amd64.tar.gz
+          tar xzf caddy.tgz caddy && sudo mv caddy /usr/local/bin/
+      - run: apps/worker/test/build-itest-image.sh pocketdesk-itest/web:latest "$(command -v node)"
+      - run: test/e2e-routing.sh
+        env:
+          DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
+
   compose:
     runs-on: ubuntu-latest
     needs: check

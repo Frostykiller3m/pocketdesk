@@ -23,8 +23,22 @@ The full plan (requirements, threat model, milestones, task prompts) lives in th
 Request path: browser → Caddy (TLS + forward auth) → web, or → workspace container under
 `/ws/<id>/`. The worker is never reachable from the internet.
 
-**Routing is path-based** (`/ws/<id>/`), not wildcard subdomains, so the whole thing runs free on a
-tunnel URL with no domain. Every workspace path still gets its own auth check.
+**Two origins, path-based workspaces.** The app lives on `PUBLIC_HOST`; workspaces live on
+`WORKSPACE_HOST` under `/ws/<id>/`. Separate origins mean code running in a workspace can never
+read the app's cookies or call its API as the user. One extra hostname, no wildcard, so it still
+runs free on tunnel URLs.
+
+**Opening a workspace** (`apps/web/lib/ws`):
+
+1. App origin `GET /api/workspaces/:id/open` checks session + ownership + running, signs a token
+   (HMAC, key derived from `AUTH_SECRET`) and 303s to the workspace origin's `/pd-claim?t=…`.
+2. `/pd-claim` (≤ 60 s old token) sets HttpOnly cookie `pdws` with `Path=/ws/<id>/`, 303s in.
+3. Every `/ws/<id>/*` request: Caddy `forward_auth` → `/api/ws-auth` verifies the token matches
+   the path, then checks (15 s cache) that the user still has a live session and owns the running
+   workspace. 200 returns `X-Pocketdesk-Upstream: pd-ws-<id>:<port>`; Caddy strips `/ws/<id>`
+   and proxies there. Clients can't inject that header (Caddy deletes it first).
+4. Logout revokes all sessions, so workspace access ends within 15 s.
+   The worker joins the Caddy container (`EDGE_CONTAINER`) to each workspace network.
 
 ## Decisions
 
@@ -64,6 +78,7 @@ pnpm dev:down         # stop it
 pnpm dev:local        # web + worker on the host without Docker (for quick UI work)
 pnpm lint && pnpm typecheck && pnpm test && pnpm build   # what CI runs
 DOCKER_TESTS=1 pnpm test   # also run real-Docker integration tests
+CADDY=caddy DATABASE_URL=... test/e2e-routing.sh   # real Caddy routing/auth end to end
 ```
 
 ## How we work

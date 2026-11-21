@@ -51,6 +51,7 @@ services:
     environment:
       PORT: "4000"
       TEMPLATES_DIR: /templates
+      EDGE_CONTAINER: pocketdesk-caddy
     volumes:
       # The worker (only) talks to Docker. Workspaces never get this socket.
       - /var/run/docker.sock:/var/run/docker.sock
@@ -82,11 +83,13 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    container_name: pocketdesk-caddy # the worker joins this container to each workspace network
     ports:
       - "80:80"
       - "443:443"
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:-pocketdesk.localhost}
+      WORKSPACE_HOST: ${WORKSPACE_HOST:-ws.pocketdesk.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
