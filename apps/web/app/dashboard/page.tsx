@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/lib/auth";
+import { Dashboard } from "./dashboard";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,7 @@ export default async function DashboardPage() {
       <p className="text-sm text-zinc-600">
         Signed in as {session.user.email ?? session.user.name}.
       </p>
-      <section className="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-zinc-500">
-        No workspaces yet. Starting one arrives in M1-T2.
-      </section>
+      <Dashboard />
     </main>
   );
 }

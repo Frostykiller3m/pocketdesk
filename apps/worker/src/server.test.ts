@@ -102,6 +102,14 @@ describe("workspace routes", () => {
     expect(runtime.calls).toEqual([]);
   });
 
+  it("lists templates", async () => {
+    const { app } = make();
+    const res = await app.inject({ method: "GET", url: "/v1/templates", headers: auth });
+    expect(res.json().templates).toEqual([
+      expect.objectContaining({ name: "python-ds", uiPort: 8080, kind: "code" }),
+    ]);
+  });
+
   it("returns 404 for an unknown template", async () => {
     const { app } = make();
     const res = await app.inject({

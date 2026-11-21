@@ -59,6 +59,17 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
 
       api.get("/whoami", async () => ({ caller: "web" }));
 
+      api.get("/templates", async () => ({
+        templates: [...opts.templates.values()].map((t) => ({
+          name: t.name,
+          title: t.title,
+          description: t.description,
+          kind: t.kind,
+          uiPort: t.uiPort,
+          limits: t.limits,
+        })),
+      }));
+
       api.post("/workspaces/:id/start", async (req, reply) => {
         const params = Params.safeParse(req.params);
         const body = StartBody.safeParse(req.body);

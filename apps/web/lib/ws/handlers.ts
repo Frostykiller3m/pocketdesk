@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { WorkspaceId } from "@pocketdesk/core";
 import type { Db } from "../db/client";
 import { workspaces } from "../db/schema";
+import type { ActivityTracker } from "../workspaces/reaper";
 import type { AccessChecker } from "./access";
 import {
   signWsToken,
@@ -90,6 +91,7 @@ export async function handleWsAuth(
   access: AccessChecker,
   env: WsEnv,
   headers: Headers,
+  activity?: ActivityTracker,
 ): Promise<Response> {
   const workspaceId = workspaceIdFromPath(headers.get("x-forwarded-uri"));
   if (!workspaceId) return new Response(null, { status: 404, headers: noStore });
@@ -99,6 +101,8 @@ export async function handleWsAuth(
   if (!(await access.canAccess(payload.u, workspaceId))) {
     return new Response(null, { status: 403, headers: noStore });
   }
+  // Feeds the idle timer; throttled to one DB write per minute per workspace.
+  await activity?.touch(workspaceId).catch(() => undefined);
   return new Response(null, {
     status: 200,
     headers: { ...noStore, "X-Pocketdesk-Upstream": upstreamFor(payload) },

@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# End-to-end: dashboard API -> worker -> Docker -> Caddy, including the idle auto-stop.
+# Needs: docker, Postgres (DATABASE_URL), caddy (CADDY=...), built web + worker, sudo for :443,
+# and the test image: apps/worker/test/build-itest-image.sh pocketdesk-itest/web:latest "$(command -v node)"
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+CADDY="${CADDY:-caddy}"
+SECRET="e2e-secret-0123456789abcdef"
+TOKEN="e2e-worker-token-0123456789"
+APP=pocketdesk.localhost
+WSH=ws.pocketdesk.localhost
+TPL="$(mktemp -d)"
+pass=0; fail=0
+check() { if [ "$2" = "$3" ]; then echo "  ok   $1"; pass=$((pass+1)); else echo "  FAIL $1 (got '$2', want '$3')"; fail=$((fail+1)); fi; }
+c() { curl -sk --noproxy '*' --resolve "$APP:443:127.0.0.1" --resolve "$WSH:443:127.0.0.1" "$@"; }
+j() { node -pe "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));$1"; }
+
+cleanup() {
+  sudo pkill -f "caddy run" >/dev/null 2>&1 || true
+  pkill -f "next start" >/dev/null 2>&1 || true
+  pkill -f "next-server" >/dev/null 2>&1 || true
+  pkill -f "apps/worker/dist/main.js" >/dev/null 2>&1 || true
+  docker ps -aq --filter label=dev.pocketdesk.managed=true | xargs -r docker rm -f >/dev/null 2>&1 || true
+  docker network ls -q --filter label=dev.pocketdesk.managed=true | xargs -r docker network rm >/dev/null 2>&1 || true
+  docker volume ls -q --filter label=dev.pocketdesk.managed=true | xargs -r docker volume rm >/dev/null 2>&1 || true
+  sudo sed -i '/# pocketdesk-e2e/d' /etc/hosts || true
+  rm -rf "$TPL"
+}
+[ -n "${KEEP:-}" ] || trap cleanup EXIT
+for p in 3000 4000; do
+  if curl -s --noproxy '*' -o /dev/null "http://127.0.0.1:$p"; then echo "port $p is already in use"; exit 1; fi
+done
+
+echo "== seed"
+DATABASE_URL="$DATABASE_URL" node apps/web/scripts/migrate.mjs
+cat > apps/web/.e2e-seed.mjs <<'JS'
+import postgres from "postgres";
+const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+await sql`delete from workspace`;
+await sql`delete from session`;
+for (const u of ["alice", "bob"]) {
+  await sql`insert into "user" (id, email) values (${"u-" + u}, ${u + "@example.com"}) on conflict do nothing`;
+  await sql`insert into session ("sessionToken", "userId", expires) values (${"sess-" + u}, ${"u-" + u}, now() + interval '1 day')`;
+}
+await sql.end();
+JS
+(cd apps/web && DATABASE_URL="$DATABASE_URL" node .e2e-seed.mjs && rm .e2e-seed.mjs)
+
+mkdir -p "$TPL/web"
+cat > "$TPL/web/pocketdesk.json" <<JSON
+{"name":"web","title":"Test web app","description":"tiny HTTP server","kind":"code","uiPort":8080,
+ "startCommand":["$(command -v node)","-e","require('http').createServer((q,s)=>s.end(JSON.stringify({path:q.url}))).listen(8080)"],
+ "limits":{"cpus":0.5,"memoryMb":256,"diskGb":1}}
+JSON
+
+echo "== start worker, web, caddy"
+WORKER_TOKEN="$TOKEN" TEMPLATES_DIR="$TPL" IMAGE_PREFIX=pocketdesk-itest PORT=4000 \
+  node apps/worker/dist/main.js >/tmp/e2e-worker.log 2>&1 &
+(cd apps/web && DATABASE_URL="$DATABASE_URL" AUTH_SECRET="$SECRET" AUTH_URL="https://$APP" PUBLIC_URL="https://$APP" \
+  WORKSPACE_URL="https://$WSH" WORKER_URL=http://127.0.0.1:4000 WORKER_TOKEN="$TOKEN" NODE_ENV=production \
+  IDLE_MINUTES=0.1 REAPER_INTERVAL_SECONDS=2 npx next start -p 3000 >/tmp/e2e-web.log 2>&1 &)
+sudo env WEB_UPSTREAM=127.0.0.1:3000 "$CADDY" run --config infra/Caddyfile --adapter caddyfile >/tmp/e2e-caddy.log 2>&1 &
+for _ in $(seq 1 30); do c -o /dev/null "https://$APP/api/health" && break; sleep 1; done
+
+A=(-b "__Secure-authjs.session-token=sess-alice" -H "Origin: https://$APP" -H "content-type: application/json")
+B=(-b "__Secure-authjs.session-token=sess-bob" -H "Origin: https://$APP")
+
+echo "== checks"
+check "templates come from the worker" "$(c "${A[@]}" "https://$APP/api/templates" | j 'd.templates.map(t=>t.name).join()')" "web"
+check "signed-out users can't list" "$(c -o /dev/null -w '%{http_code}' "https://$APP/api/workspaces")" "401"
+check "cross-site create is refused" "$(c -o /dev/null -w '%{http_code}' "${A[@]}" -H 'Sec-Fetch-Site: cross-site' -d '{"name":"x","template":"web"}' "https://$APP/api/workspaces")" "403"
+
+ID=$(c "${A[@]}" -d '{"name":"E2E App","template":"web"}' "https://$APP/api/workspaces" | j 'd.workspace.id')
+check "create returns a URL-safe id" "$(echo "$ID" | grep -cE '^e2e-app-[0-9a-f]{6}$')" "1"
+check "start -> running" "$(c "${A[@]}" -X POST "https://$APP/api/workspaces/$ID/start" | j 'd.workspace.status')" "running"
+check "container is up with limits" "$(docker inspect -f '{{.State.Running}} {{.HostConfig.Memory}} {{.Config.User}}' "pd-ws-$ID")" "true 268435456 1000:1000"
+check "another user can't start it" "$(c -o /dev/null -w '%{http_code}' "${B[@]}" -X POST "https://$APP/api/workspaces/$ID/start")" "404"
+check "another user doesn't see it" "$(c "${B[@]}" "https://$APP/api/workspaces" | j 'd.workspaces.length')" "0"
+
+IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"pd-net-$ID\").IPAddress}}" "pd-ws-$ID")
+echo "$IP pd-ws-$ID # pocketdesk-e2e" | sudo tee -a /etc/hosts >/dev/null
+sleep 6 # Caddy (Go resolver) re-reads /etc/hosts every 5 s; in Docker, container DNS does this
+claim=$(c -o /dev/null -w '%{redirect_url}' "${A[@]}" "https://$APP/api/workspaces/$ID/open")
+cookie=$(c -D - -o /dev/null "$claim" | grep -i '^set-cookie:' | sed -E 's/^[Ss]et-[Cc]ookie: ([^;]+);.*/\1/' | tr -d '\r')
+res=$(c -w '\n%{http_code}' -b "$cookie" "https://$WSH/ws/$ID/hi")
+[ -n "${DEBUG:-}" ] && echo "  debug: claim=$claim cookie=${cookie:0:20} res=$res"
+check "open from the dashboard reaches the workspace" "$(echo "$res" | head -1 | j 'd.path' 2>/dev/null)" "/hi"
+
+check "stop -> stopped" "$(c "${A[@]}" -X POST "https://$APP/api/workspaces/$ID/stop" | j 'd.workspace.status')" "stopped"
+check "container removed on stop" "$(docker ps -aq --filter name="pd-ws-$ID" | wc -l | tr -d ' ')" "0"
+check "workspace link stops working after stop" "$(sleep 16; c -o /dev/null -w '%{http_code}' -b "$cookie" "https://$WSH/ws/$ID/hi")" "403"
+
+c "${A[@]}" -X POST "https://$APP/api/workspaces/$ID/start" >/dev/null
+echo "  ..  waiting for the idle stop (6 s idle limit in this test)"
+st=running
+for _ in $(seq 1 20); do
+  sleep 1
+  st=$(c "${A[@]}" "https://$APP/api/workspaces" | j 'd.workspaces[0].status')
+  [ "$st" = "stopped" ] && break
+done
+check "idle workspace is stopped automatically" "$st" "stopped"
+check "idle stop removed the container" "$(docker ps -aq --filter name="pd-ws-$ID" | wc -l | tr -d ' ')" "0"
+check "idle stop is in the log" "$(grep -c "stopped $ID (idle)" /tmp/e2e-web.log)" "1"
+
+check "delete -> 204" "$(c -o /dev/null -w '%{http_code}' "${A[@]}" -X DELETE "https://$APP/api/workspaces/$ID")" "204"
+check "list is empty after delete" "$(c "${A[@]}" "https://$APP/api/workspaces" | j 'd.workspaces.length')" "0"
+check "dashboard page renders for a signed-in user" "$(c "${A[@]}" "https://$APP/dashboard" | grep -c 'Your workspaces')" "1"
+
+echo "== $pass passed, $fail failed"
+[ "$fail" -eq 0 ]
