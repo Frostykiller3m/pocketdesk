@@ -1,3 +1,4 @@
+import { Warmer } from "./workspaces/warmer.js";
 import { fileURLToPath } from "node:url";
 import { buildServer } from "./server.js";
 import { LuksHomeStore, VolumeHomeStore, type HomeStore } from "./storage/home-store.js";
@@ -45,7 +46,16 @@ const service = new WorkspaceService(docker, homes, {
   scratch,
 });
 
+// Warm images on start and every WARM_INTERVAL_MINUTES (default 30, 0 = off).
+const warmMinutes = Number(process.env.WARM_INTERVAL_MINUTES ?? 30);
+const warmer = new Warmer(docker, templates, {
+  imagePrefix: process.env.IMAGE_PREFIX ?? "pocketdesk",
+  imageTag: process.env.IMAGE_TAG ?? "latest",
+});
+if (warmMinutes > 0) warmer.start(warmMinutes * 60_000);
+
 const app = buildServer({
+  warmer,
   workerToken: process.env.WORKER_TOKEN ?? "",
   service,
   templates,

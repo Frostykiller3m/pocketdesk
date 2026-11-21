@@ -170,3 +170,29 @@ jobs:
         run: |
           sudo journalctl -u pocketdesk-worker -u pocketdesk --no-pager | tail -200
           sudo cat /var/lib/pocketdesk/installed-versions || true
+
+  templates:
+    # Build each template and start it exactly as the worker does: UI up within 20 s from the
+    # built image, read-only root, writable home and /tmp, uid 1000.
+    runs-on: ubuntu-latest
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [python-ds, node-web, rust, desktop]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pocketdesk/core build && pnpm --filter @pocketdesk/worker build
+      - name: Build image (prints download checksums to pin)
+        run: |
+          set -o pipefail
+          docker build --progress=plain -t pocketdesk/${{ matrix.template }}:latest templates/${{ matrix.template }} 2>&1 | tee /tmp/build.log | tail -5
+          grep -E ' sha256: [0-9a-f]{64}' /tmp/build.log || true
+      - name: Smoke test
+        run: SKIP_BUILD=1 node test/template-smoke.mjs ${{ matrix.template }}

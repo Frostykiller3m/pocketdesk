@@ -89,6 +89,11 @@ export class FakeRuntime implements ContainerRuntime {
       timedOut: r.timedOut ?? false,
     };
   }
+  warmed: string[] = [];
+  async warm(image: string) {
+    this.warmed.push(image);
+    return 5;
+  }
   execScripts: string[] = [];
   execStreamExit = 0;
   async execStream(
