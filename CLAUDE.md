@@ -95,6 +95,11 @@ longer than `MAX_RUNTIME_HOURS` (8).
   optional full random passes, and deletes the file. Each burn issues a wipe certificate:
   canonical-JSON body, `sha256`, and an HMAC `signature` (key derived from `AUTH_SECRET`),
   stored in `wipe_certificate` and downloadable. There is no unconfirmed delete endpoint.
+- **Recovery test** (`test/e2e-recovery.sh`, `evals/forensic-scan.sh`): the home store sits on a
+  dedicated loop disk and the _raw device_ is scanned, so deleted blocks count. Raw devices are
+  read with `O_DIRECT`: a cached read can be stale and hide data (this bug was found while
+  writing the test). A positive control (deleted plaintext file, scanned after a cache warm-up)
+  must be found, or a "0" means nothing.
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The
@@ -129,6 +134,7 @@ DOCKER_TESTS=1 pnpm test   # also run real-Docker integration tests
 CADDY=caddy DATABASE_URL=... test/e2e-routing.sh     # real Caddy routing/auth end to end
 CADDY=caddy DATABASE_URL=... test/e2e-lifecycle.sh   # dashboard API -> worker -> Docker, idle stop
 test/e2e-isolation.sh                                # firewall proof (sudo, Linux)
+test/e2e-recovery.sh                                 # forensic: nothing recoverable after burn (REQUIRE_FULL=1 in CI)
 LUKS_TESTS=1 pnpm vitest run apps/worker/src/storage # real cryptsetup (sudo; full mount test needs device-mapper)
 sudo infra/iptables-workspaces.sh apply|remove|status
 ```
