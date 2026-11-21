@@ -164,7 +164,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
 
 - [x] **M7-T1 · Playwright E2E** — QR login -> create from repo -> run app -> stop -> recap ->
       burn, headed + headless.
-- [ ] **M7-T2 · Evals** — 15 repos (>= 80% build-and-start from Claude's config), 10 recorded
+- [x] **M7-T2 · Evals** — 15 repos (>= 80% build-and-start from Claude's config), 10 recorded
       sessions for recap quality; `pnpm eval` writes evals/results.md.
 - [ ] **M7-T3 · Red team** — malicious repos + prompt injections never produce an unflagged
       dangerous command; MCP path-escape and secret-leak tests.

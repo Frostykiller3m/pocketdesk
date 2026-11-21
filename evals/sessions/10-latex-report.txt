@@ -1,0 +1,16 @@
+## shell history (last 200)
+cd ~/thesis
+latexmk -pdf main.tex
+bibtex main
+vim chapters/03-method.tex
+latexmk -pdf main.tex
+git commit -am "Method chapter: sampling section"
+## git
+### thesis
+8d8d8d8 Method chapter: sampling section (15 minutes ago)
+ M chapters/04-results.tex
+## recently changed files (8 h)
+thesis/chapters/03-method.tex
+thesis/chapters/04-results.tex
+thesis/main.pdf
+## running

@@ -1,0 +1,72 @@
+{
+  "note": "Public repos across the templates. 'check' runs after setup in the repo folder; a server that is still up after 20 s also counts as started.",
+  "repos": [
+    {
+      "url": "https://github.com/pypa/sampleproject",
+      "template": "python-ds",
+      "check": "python -c 'import sample'"
+    },
+    {
+      "url": "https://github.com/psf/requests",
+      "template": "python-ds",
+      "check": "python -c 'import requests'"
+    },
+    {
+      "url": "https://github.com/pallets/flask",
+      "template": "python-ds",
+      "check": "python -c 'import flask'"
+    },
+    {
+      "url": "https://github.com/fastapi/fastapi",
+      "template": "python-ds",
+      "check": "python -c 'import fastapi'"
+    },
+    { "url": "https://github.com/httpie/cli", "template": "python-ds", "check": "http --version" },
+    {
+      "url": "https://github.com/expressjs/express",
+      "template": "node-web",
+      "check": "node -e \"require('./')\""
+    },
+    {
+      "url": "https://github.com/tj/commander.js",
+      "template": "node-web",
+      "check": "node -e \"require('./')\""
+    },
+    {
+      "url": "https://github.com/chalk/chalk",
+      "template": "node-web",
+      "check": "node --input-type=module -e \"import('./source/index.js')\""
+    },
+    {
+      "url": "https://github.com/axios/axios",
+      "template": "node-web",
+      "check": "node -e \"require('./')\""
+    },
+    {
+      "url": "https://github.com/sindresorhus/is",
+      "template": "node-web",
+      "check": "test -d node_modules"
+    },
+    {
+      "url": "https://github.com/BurntSushi/ripgrep",
+      "template": "rust",
+      "check": "cargo build --quiet"
+    },
+    { "url": "https://github.com/sharkdp/bat", "template": "rust", "check": "cargo build --quiet" },
+    {
+      "url": "https://github.com/rust-lang/mdBook",
+      "template": "rust",
+      "check": "cargo build --quiet"
+    },
+    {
+      "url": "https://github.com/clap-rs/clap",
+      "template": "rust",
+      "check": "cargo check --quiet"
+    },
+    {
+      "url": "https://github.com/jupyter/notebook",
+      "template": "python-ds",
+      "check": "jupyter notebook --version"
+    }
+  ]
+}

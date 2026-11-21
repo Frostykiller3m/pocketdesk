@@ -1,0 +1,22 @@
+## shell history (last 200)
+cd ~/portfolio
+pnpm install
+pnpm dev --host 0.0.0.0 &
+code src/components/ProjectCard.tsx
+pnpm add framer-motion
+pnpm lint --fix
+git checkout -b dark-mode
+git commit -am "Dark mode toggle in header"
+## git
+### portfolio
+5d4c3b2 Dark mode toggle in header (25 minutes ago)
+ M src/components/ProjectCard.tsx
+ M src/index.css
+ src/components/ProjectCard.tsx | 18 ++++++++++++------
+ src/index.css                  | 22 ++++++++++++++++++++++
+## recently changed files (8 h)
+portfolio/src/components/ProjectCard.tsx
+portfolio/src/index.css
+portfolio/package.json
+## running
+   00:41:10 node /home/pocketdesk/portfolio/node_modules/.bin/vite --host 0.0.0.0
