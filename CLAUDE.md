@@ -131,6 +131,13 @@ longer than `MAX_RUNTIME_HOURS` (8).
   web app polls, masks vault secret values in logs, and stores the last 200 lines. After a
   failure, `POST /api/workspaces/:id/fix` asks Claude for a corrected config (template fixed,
   log treated as untrusted); the user approves via `PUT .../config` (denylist re-checked).
+- **Session recaps** (M3-T4): just before a running workspace stops, web calls the worker's
+  `POST /v1/workspaces/:id/collect` (read-only collector script via `sh -s`: shell history, git
+  state, recent files, processes; tools optional; 20 KB cap). In the background, `scrubSecrets`
+  (token formats, private keys, URL/kv passwords, high-entropy strings, the user's vault values)
+  runs, Claude writes {summary, stillRunning, nextSteps} via a tool call, the answer is scrubbed
+  again and stored wrapped in `recap` (latest per workspace). On by default, `users.recap_enabled`
+  opt-out deletes them; both burns delete them. No AI key → no recap, nothing else changes.
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The

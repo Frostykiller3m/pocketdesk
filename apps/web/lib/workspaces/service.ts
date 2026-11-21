@@ -76,6 +76,8 @@ export class WorkspaceService {
     private readonly homeKeyFor?: (userId: string) => Promise<Buffer>,
     /** Returns the user's decrypted vault secrets, sent to the worker only on start. */
     private readonly secretsFor?: (userId: string) => Promise<Record<string, string>>,
+    /** Called just before a running workspace is stopped (recap collection). Errors are ignored. */
+    private readonly onStopping?: (userId: string, w: WorkspaceRow) => Promise<void>,
   ) {}
 
   async list(userId: string): Promise<WorkspaceRow[]> {
@@ -232,6 +234,12 @@ export class WorkspaceService {
   ): Promise<WorkspaceRow> {
     const w = await this.owned(userId, id);
     if (w.status === "stopped") return w;
+    if (w.status === "running" && this.onStopping) {
+      await Promise.race([
+        this.onStopping(userId, w),
+        new Promise((r) => setTimeout(r, 20_000)),
+      ]).catch(() => undefined);
+    }
     await this.setStatus(id, { status: "stopping" });
     try {
       await this.worker.stop(id);

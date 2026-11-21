@@ -66,6 +66,8 @@ export interface WorkerApi {
     body: { repoUrl: string; sha: string; dir: string; commands: string[] },
   ): Promise<void>;
   getSetup(workspaceId: string): Promise<SetupState>;
+  /** Read-only session activity for the recap (capped at 20 KB by the worker). */
+  collect(workspaceId: string): Promise<{ text: string }>;
 }
 
 export const SetupState = z.object({
@@ -147,6 +149,12 @@ export class HttpWorkerClient implements WorkerApi {
     body: { repoUrl: string; sha: string; dir: string; commands: string[] },
   ) {
     await this.call("POST", `/v1/workspaces/${workspaceId}/setup`, body);
+  }
+  async collect(workspaceId: string) {
+    const d = (await this.call("POST", `/v1/workspaces/${workspaceId}/collect`)) as {
+      text?: string;
+    };
+    return { text: typeof d.text === "string" ? d.text : "" };
   }
   async getSetup(workspaceId: string) {
     return SetupState.parse(await this.call("GET", `/v1/workspaces/${workspaceId}/setup`));

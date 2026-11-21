@@ -265,6 +265,28 @@ describe.skipIf(!enabled)("image build + repo setup (real Docker, stand-in apt/g
     ).toBe("ffmpeg\nlibpq-dev");
   }, 60_000);
 
+  it("collects session activity inside the container (tools that are missing are skipped)", async () => {
+    const { COLLECT_SCRIPT } = await import("./collect.js");
+    await exec((await docker.getContainer(`pd-ws-${WS2}`).inspect()).Id, [
+      "/bin/sh",
+      "-c",
+      "echo 'python train.py' > /home/pocketdesk/.bash_history",
+    ]);
+    const lines: string[] = [];
+    const code = await rt.execStream(WS2, ["/bin/sh", "-s"], Buffer.from(COLLECT_SCRIPT), (l) =>
+      lines.push(l),
+    );
+    expect(code).toBe(0);
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        "## shell history (last 200)",
+        "python train.py",
+        "## git",
+        "## running",
+      ]),
+    );
+  }, 30_000);
+
   it("reports a failing setup command", async () => {
     const runner = new SetupRunner(rt);
     runner.start(WS2, {

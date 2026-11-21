@@ -81,6 +81,11 @@ export class FakeWorker implements WorkerApi {
     this.setupBodies.push({ id, commands: body.commands });
     this.setups.set(id, { state: "running", lines: ["$ git clone"], exitCode: null });
   }
+  collectText = "## shell history\npytest -q\n";
+  async collect(id: string) {
+    this.calls.push(`collect:${id}`);
+    return { text: this.collectText };
+  }
   async getSetup(id: string): Promise<SetupState> {
     return this.setups.get(id) ?? { state: "idle", lines: [], exitCode: null };
   }
