@@ -51,3 +51,18 @@ export function burnService(): BurnService {
   );
   return burn;
 }
+
+/** Claude for this user: their own ANTHROPIC_API_KEY secret, else the server's, else off. */
+export async function aiFor(userId: string): Promise<import("../ai/claude").StructuredAI> {
+  const { ClaudeStructured, anthropicTransport, resolveAnthropicKey } =
+    await import("../ai/claude");
+  const { ServiceError } = await import("./service");
+  const key = resolveAnthropicKey(await vault().reveal(userId));
+  if (!key) {
+    throw new ServiceError(
+      "invalid",
+      "AI features are off: add an ANTHROPIC_API_KEY secret, or ask the server owner to set one",
+    );
+  }
+  return new ClaudeStructured(anthropicTransport(key));
+}

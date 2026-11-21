@@ -112,6 +112,12 @@ export const workspaces = pgTable(
     lastUsedAt: timestamp("last_used_at", { mode: "date" }),
     /** Short, user-safe reason when status is "error". */
     lastError: text("last_error"),
+    /** Set when created from a GitHub repo. */
+    repoUrl: text("repo_url"),
+    repoSha: text("repo_sha"),
+    /** The environment config the user approved (EnvironmentConfig). */
+    config: jsonb("config").$type<Record<string, unknown>>(),
+    configApprovedAt: timestamp("config_approved_at", { mode: "date" }),
   },
   (t) => [index("workspace_owner_idx").on(t.ownerId), index("workspace_status_idx").on(t.status)],
 );

@@ -12,6 +12,7 @@
     "db:migrate:kit": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
     "@auth/drizzle-adapter": "^1.11.3",
     "@pocketdesk/core": "workspace:*",
     "drizzle-orm": "^0.45.4",

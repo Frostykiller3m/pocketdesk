@@ -149,6 +149,10 @@ export function Dashboard() {
         </button>
       </form>
 
+      <a href="/new" className="-mt-3 self-start text-sm underline">
+        Or create one from a GitHub repo (Claude proposes the setup)
+      </a>
+
       {items === null ? (
         <p className="text-sm text-zinc-500">Loading…</p>
       ) : items.length === 0 ? (

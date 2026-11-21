@@ -18,7 +18,8 @@ export type AuditAction =
   | "home.burned"
   | "home.burn_failed"
   | "vault.secret_set"
-  | "vault.secret_deleted";
+  | "vault.secret_deleted"
+  | "repo.proposed";
 
 export async function recordAudit(
   db: Db,
