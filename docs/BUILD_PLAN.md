@@ -63,7 +63,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
   approve again. Real-Docker test with a tiny local base image.
   ```
 
-- [ ] **M3-T4 · Session recap**
+- [x] **M3-T4 · Session recap**
       Done when: stop collects history, git status, recent files and terminal tail (≤ 20 KB,
       secrets stripped); the recap card shows on next login.
 

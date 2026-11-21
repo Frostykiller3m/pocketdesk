@@ -7,6 +7,7 @@ import {
   type HealthResponse,
   type TemplateManifest,
 } from "@pocketdesk/core";
+import { capOutput, COLLECT_SCRIPT } from "./workspaces/collect.js";
 import type { ImageBuilder } from "./workspaces/image-builder.js";
 import { isValidSecretName, MAX_SECRET_BYTES, MAX_SECRETS } from "./workspaces/secrets.js";
 import type { SetupRunner } from "./workspaces/setup-runner.js";
@@ -19,6 +20,7 @@ export interface WorkerOptions {
   templates: Map<string, TemplateManifest>;
   homeStorage?: "volume" | "luks";
   images?: ImageBuilder;
+  runtime?: import("./workspaces/runtime.js").ContainerRuntime;
   setup?: SetupRunner;
   version?: string;
   logger?: boolean;
@@ -167,6 +169,25 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
         if (!params.success || !opts.setup)
           return reply.code(400).send({ error: "invalid_request" });
         return opts.setup.get(params.data.id);
+      });
+
+      // Session activity for the recap (read-only, capped). Called by web just before stop.
+      api.post("/workspaces/:id/collect", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        if (!params.success || !opts.runtime)
+          return reply.code(400).send({ error: "invalid_request" });
+        if ((await opts.service.status(params.data.id)) !== "running")
+          return reply.code(409).send({ error: "not_running" });
+        const lines: string[] = [];
+        const code = await opts.runtime.execStream(
+          params.data.id,
+          ["/bin/sh", "-s"],
+          Buffer.from(COLLECT_SCRIPT),
+          (l) => {
+            if (lines.length < 2000) lines.push(l);
+          },
+        );
+        return { exitCode: code, text: capOutput(lines) };
       });
 
       api.post("/homes/:ownerId/burn", async (req, reply) => {

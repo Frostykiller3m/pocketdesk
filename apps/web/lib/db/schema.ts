@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   uniqueIndex,
   index,
   integer,
@@ -25,6 +26,8 @@ export const users = pgTable("user", {
   emailVerified: timestamp("emailVerified", { mode: "date" }),
   image: text("image"),
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  /** Session recaps on/off (on by default). */
+  recapEnabled: boolean("recap_enabled").notNull().default(true),
   /** The user's home key (LUKS passphrase), AES-256-GCM-wrapped with VAULT_MASTER_KEY. */
   homeKeyWrapped: text("home_key_wrapped"),
 });
@@ -170,4 +173,19 @@ export const vaultSecrets = pgTable(
     updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("vault_user_name_idx").on(t.userId, t.name)],
+);
+
+/** Latest session recap per workspace, wrapped (it describes what the user was doing). */
+export const recaps = pgTable(
+  "recap",
+  {
+    workspaceId: text("workspace_id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceName: text("workspace_name").notNull(),
+    bodyWrapped: text("body_wrapped").notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("recap_user_idx").on(t.userId)],
 );

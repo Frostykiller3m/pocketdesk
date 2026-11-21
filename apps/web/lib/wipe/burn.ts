@@ -5,6 +5,7 @@ import type { Db } from "../db/client";
 import { users, wipeCertificates, workspaces } from "../db/schema";
 import { ServiceError, type WorkspaceService } from "../workspaces/service";
 import type { BurnReport, WorkerApi } from "../workspaces/worker-client";
+import type { RecapService } from "../recap/recap";
 import type { Vault } from "../vault/vault";
 import { sealCertificate } from "./certificate";
 
@@ -26,6 +27,7 @@ export class BurnService {
     private readonly secret: string,
     private readonly now: () => Date = () => new Date(),
     private readonly vault?: Vault,
+    private readonly recaps?: RecapService,
   ) {}
 
   private async issue(
@@ -65,6 +67,7 @@ export class BurnService {
       });
     }
     await this.workspaces.delete(userId, id);
+    await this.recaps?.deleteFor(userId, id);
     steps.push({
       at: this.now().toISOString(),
       action: "delete",
@@ -132,7 +135,15 @@ export class BurnService {
     }
     steps.push({ at: this.now().toISOString(), action: "destroy home", result: home.method });
 
-    // 3. Vault secrets go too.
+    // 3. Vault secrets and session recaps go too.
+    if (this.recaps) {
+      const n = await this.recaps.deleteAll(userId);
+      steps.push({
+        at: this.now().toISOString(),
+        action: "delete recaps",
+        result: `${n} session recap(s) deleted`,
+      });
+    }
     if (this.vault) {
       const n = await this.vault.removeAll(userId);
       steps.push({

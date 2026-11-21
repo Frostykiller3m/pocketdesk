@@ -55,6 +55,7 @@ const app = buildServer({
     imageTag: process.env.IMAGE_TAG ?? "latest",
   }),
   setup: new SetupRunner(docker),
+  runtime: docker,
   version: process.env.npm_package_version,
   logger: true,
 });

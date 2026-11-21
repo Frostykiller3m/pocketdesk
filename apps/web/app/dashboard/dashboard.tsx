@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceView } from "@/lib/workspaces/service";
 import type { TemplateInfo } from "@/lib/workspaces/worker-client";
 import { BurnDialog, CertificateList, type CertificateView } from "./burn";
+import { Recaps } from "./recaps";
 import { Secrets } from "./secrets";
 import { SetupPanel } from "./setup-panel";
 
@@ -113,6 +114,8 @@ export function Dashboard() {
           {error}
         </p>
       )}
+
+      <Recaps />
 
       <form
         onSubmit={create}
