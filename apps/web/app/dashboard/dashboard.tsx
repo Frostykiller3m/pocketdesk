@@ -88,6 +88,24 @@ export function Dashboard() {
     return () => clearInterval(id);
   }, [anyBusy, refresh]);
 
+  // PWA shortcut "Resume last" lands here with ?resume=<id>: start it if needed, then open it.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("resume");
+    if (!id) return;
+    window.history.replaceState(null, "", "/dashboard");
+    void (async () => {
+      try {
+        const { workspaces } = await api<{ workspaces: WorkspaceView[] }>("GET", "/api/workspaces");
+        const w = workspaces.find((x) => x.id === id);
+        if (!w) return;
+        if (w.status !== "running") await api("POST", `/api/workspaces/${id}/start`);
+        window.location.href = `/api/workspaces/${id}/open`;
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    })();
+  }, []);
+
   async function act(id: string, fn: () => Promise<unknown>) {
     setError(null);
     setPending((p) => ({ ...p, [id]: true }));
