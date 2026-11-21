@@ -10,11 +10,19 @@ export const TemplateInfo = z.object({
 });
 export type TemplateInfo = z.infer<typeof TemplateInfo>;
 
+export interface StartBody {
+  ownerId: string;
+  template: string;
+  /** base64 home key (LUKS passphrase); sent only on start, over the internal network */
+  homeKey?: string;
+}
+
 const StartResult = z.object({
   workspaceId: z.string(),
   containerId: z.string(),
   runtime: z.enum(["runsc", "runc"]),
   upstream: z.string(),
+  homeStorage: z.enum(["volume", "luks"]).optional(),
 });
 export type StartResult = z.infer<typeof StartResult>;
 
@@ -27,7 +35,7 @@ export type RuntimeState = z.infer<typeof StatusResult>["state"];
 /** What the web app needs from the worker. A fake implements it in tests. */
 export interface WorkerApi {
   templates(): Promise<TemplateInfo[]>;
-  start(workspaceId: string, body: { ownerId: string; template: string }): Promise<StartResult>;
+  start(workspaceId: string, body: StartBody): Promise<StartResult>;
   stop(workspaceId: string): Promise<void>;
   status(workspaceId: string): Promise<RuntimeState>;
 }
@@ -67,7 +75,7 @@ export class HttpWorkerClient implements WorkerApi {
     const data = (await this.call("GET", "/v1/templates")) as { templates: unknown };
     return z.array(TemplateInfo).parse(data.templates);
   }
-  async start(workspaceId: string, body: { ownerId: string; template: string }) {
+  async start(workspaceId: string, body: StartBody) {
     return StartResult.parse(await this.call("POST", `/v1/workspaces/${workspaceId}/start`, body));
   }
   async stop(workspaceId: string) {

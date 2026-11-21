@@ -14,6 +14,7 @@ export interface WorkerOptions {
   workerToken: string;
   service: WorkspaceService;
   templates: Map<string, TemplateManifest>;
+  homeStorage?: "volume" | "luks";
   version?: string;
   logger?: boolean;
 }
@@ -24,6 +25,11 @@ const StartBody = z.object({
   ownerId: OwnerId,
   template: z.string().regex(/^[a-z0-9-]+$/),
   limits: ResourceLimits.partial().optional(),
+  /** base64 of the owner's 32-byte home key; required when homes are LUKS-encrypted */
+  homeKey: z
+    .string()
+    .regex(/^[A-Za-z0-9+/]{43}=$/)
+    .optional(),
 });
 
 function tokensMatch(given: string, expected: string): boolean {
@@ -58,6 +64,7 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
       });
 
       api.get("/whoami", async () => ({ caller: "web" }));
+      api.get("/info", async () => ({ homeStorage: opts.homeStorage ?? "volume" }));
 
       api.get("/templates", async () => ({
         templates: [...opts.templates.values()].map((t) => ({
@@ -78,11 +85,15 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
         }
         const template = opts.templates.get(body.data.template);
         if (!template) return reply.code(404).send({ error: "unknown_template" });
+        if (opts.homeStorage === "luks" && !body.data.homeKey) {
+          return reply.code(400).send({ error: "home_key_required" });
+        }
         const result = await opts.service.start({
           workspaceId: params.data.id,
           ownerId: body.data.ownerId,
           template,
           limits: body.data.limits,
+          homeKey: body.data.homeKey ? Buffer.from(body.data.homeKey, "base64") : undefined,
         });
         return reply.code(200).send(result);
       });

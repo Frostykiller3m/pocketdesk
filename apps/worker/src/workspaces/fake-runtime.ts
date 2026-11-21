@@ -40,11 +40,19 @@ export class FakeRuntime implements ContainerRuntime {
     this.specs.push(spec);
     const id = spec.Labels["dev.pocketdesk.workspace"];
     this.containers.set(id, "running");
+    this.owners.set(id, spec.Labels["dev.pocketdesk.owner"]);
     return `cid-${id}`;
   }
   async stopAndRemove(id: string) {
     this.calls.push(`stop:${id}`);
     this.containers.delete(id);
+  }
+  owners = new Map<string, string>();
+  async ownerOf(id: string) {
+    return this.containers.has(id) ? (this.owners.get(id) ?? null) : null;
+  }
+  async countRunning(ownerId: string) {
+    return [...this.containers.keys()].filter((id) => this.owners.get(id) === ownerId).length;
   }
   async state(id: string): Promise<RuntimeState> {
     return this.containers.get(id) ?? "missing";

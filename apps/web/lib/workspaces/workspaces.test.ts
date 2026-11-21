@@ -99,6 +99,7 @@ describe("WorkspaceService", () => {
   });
 
   it("marks a failed start as error without leaking worker details", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     const w = await svc.create(alice, { name: "Boom", template: "python-ds" });
     worker.failStart = true;
     const err = await svc.start(alice, w.id).catch((e: Error) => e);
@@ -110,6 +111,7 @@ describe("WorkspaceService", () => {
     // It can be started again after the error.
     worker.failStart = false;
     expect((await svc.start(alice, w.id)).status).toBe("running");
+    quiet.mockRestore();
   });
 
   it("start and stop are idempotent", async () => {

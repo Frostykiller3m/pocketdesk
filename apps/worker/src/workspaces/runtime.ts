@@ -17,6 +17,10 @@ export interface ContainerRuntime {
   /** Stop and remove the container. Idempotent. */
   stopAndRemove(workspaceId: string, timeoutS: number): Promise<void>;
   state(workspaceId: string): Promise<RuntimeState>;
+  /** Owner label of the workspace's container, or null if there is none. */
+  ownerOf(workspaceId: string): Promise<string | null>;
+  /** How many running workspace containers this owner has. */
+  countRunning(ownerId: string): Promise<number>;
 }
 
 function isNotFound(err: unknown): boolean {
@@ -124,6 +128,26 @@ export class DockerRuntime implements ContainerRuntime {
     } catch (err) {
       if (!isNotFound(err)) throw err;
     }
+  }
+
+  async ownerOf(workspaceId: string): Promise<string | null> {
+    try {
+      const info = await this.docker.getContainer(names.container(workspaceId)).inspect();
+      return info.Config.Labels?.[LABELS.owner] ?? null;
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+
+  async countRunning(ownerId: string): Promise<number> {
+    const list = await this.docker.listContainers({
+      filters: {
+        label: [`${LABELS.managed}=true`, `${LABELS.owner}=${ownerId}`],
+        status: ["running"],
+      },
+    });
+    return list.length;
   }
 
   async state(workspaceId: string): Promise<RuntimeState> {

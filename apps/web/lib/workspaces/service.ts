@@ -58,6 +58,8 @@ export class WorkspaceService {
     private readonly db: Db,
     private readonly worker: WorkerApi,
     private readonly now: () => Date = () => new Date(),
+    /** Returns the user's home key; the service zeroes it after sending. */
+    private readonly homeKeyFor?: (userId: string) => Promise<Buffer>,
   ) {}
 
   async list(userId: string): Promise<WorkspaceRow[]> {
@@ -111,12 +113,21 @@ export class WorkspaceService {
       throw new ServiceError("conflict", "Workspace is busy, try again in a moment");
     }
     await this.setStatus(id, { status: "starting", lastError: null });
+    let key: Buffer | undefined;
     try {
-      await this.worker.start(id, { ownerId: userId, template: w.template });
-    } catch {
+      key = this.homeKeyFor ? await this.homeKeyFor(userId) : undefined;
+      await this.worker.start(id, {
+        ownerId: userId,
+        template: w.template,
+        ...(key ? { homeKey: key.toString("base64") } : {}),
+      });
+    } catch (err) {
+      console.error(`[pocketdesk] start ${id} failed:`, (err as Error).message);
       await this.setStatus(id, { status: "error", lastError: "Could not start the workspace" });
       await recordAudit(this.db, { userId, action: "workspace.start_failed", target: id });
       throw new ServiceError("worker_failed", "Could not start the workspace");
+    } finally {
+      key?.fill(0);
     }
     const now = this.now();
     const row = await this.setStatus(id, { status: "running", startedAt: now, lastUsedAt: now });

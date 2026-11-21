@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M1 — first workspace end to end** done. Next: M2 (encrypted storage and secure wipe).
+> Status: **M2-T1 — encrypted home folders** done. Next: M2-T2 (temporary layer in RAM).
 
 ## Quick start (dev)
 
@@ -32,6 +32,13 @@ Open <https://pocketdesk.localhost> (workspaces are served from <https://ws.pock
 
 Without Docker (quick UI work): `pnpm --filter @pocketdesk/core build && pnpm dev:local`
 → web on :3000, worker on :4000 (set `WORKER_TOKEN` in your shell).
+
+## Encrypted homes (Linux hosts)
+
+Set `HOME_STORAGE=luks` for the worker (it needs root for `cryptsetup` and `mount`). Each user's
+home is a LUKS2 file that's only unlocked while one of their workspaces runs. Keep
+`VAULT_MASTER_KEY` safe and backed up: without it, encrypted homes can't be opened.
+The dev default `HOME_STORAGE=volume` is **not** encrypted at rest.
 
 ## Workspace firewall (Linux hosts)
 

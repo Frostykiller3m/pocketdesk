@@ -24,6 +24,8 @@ export const users = pgTable("user", {
   emailVerified: timestamp("emailVerified", { mode: "date" }),
   image: text("image"),
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  /** The user's home key (LUKS passphrase), AES-256-GCM-wrapped with VAULT_MASTER_KEY. */
+  homeKeyWrapped: text("home_key_wrapped"),
 });
 
 export const accounts = pgTable(

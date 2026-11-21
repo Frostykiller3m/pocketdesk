@@ -74,6 +74,17 @@ longer than `MAX_RUNTIME_HOURS` (8).
   without rules, blocked with rules). Re-apply after Docker restarts. Not available on Docker
   Desktop (Windows/macOS) — dev there runs without it.
 
+- **Encrypted homes** (`apps/worker/src/storage`): `HOME_STORAGE=luks` gives each user a LUKS2
+  file `<HOME_STORE_DIR>/homes/<owner>.luks` (argon2id, aes-xts-512), unlocked to
+  `/dev/mapper/pdhome-<owner>` and mounted at `<dir>/mnt/<owner>` (nodev,nosuid) only while one of
+  their workspaces runs, then bind-mounted to `/home/pocketdesk`. Locked when the owner's last
+  workspace stops. `HOME_STORAGE=volume` (dev, Docker Desktop) is a plain, unencrypted volume.
+- **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
+  `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
+  `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The
+  worker passes it to cryptsetup on **stdin only** (never argv) and zeroes the Buffer after use.
+  Losing `VAULT_MASTER_KEY` = losing every home.
+
 ## Rules (do not break these)
 
 1. Workspaces never get the Docker socket, `--privileged`, or host networking.
@@ -86,6 +97,9 @@ longer than `MAX_RUNTIME_HOURS` (8).
 7. Service workers cache the app shell only; never API responses, workspace pages or anything
    with cookies.
 8. Workspace networks must keep the `pdw` bridge prefix, or the host firewall stops applying.
+9. Secrets go to child processes on stdin, never in argv or env of long-lived processes. Zero key
+   Buffers after use. The only host path a workspace may bind is `<dir>/mnt/<owner>`
+   (enforced in `buildContainerSpec`).
 
 ## Commands
 
@@ -99,6 +113,7 @@ DOCKER_TESTS=1 pnpm test   # also run real-Docker integration tests
 CADDY=caddy DATABASE_URL=... test/e2e-routing.sh     # real Caddy routing/auth end to end
 CADDY=caddy DATABASE_URL=... test/e2e-lifecycle.sh   # dashboard API -> worker -> Docker, idle stop
 test/e2e-isolation.sh                                # firewall proof (sudo, Linux)
+LUKS_TESTS=1 pnpm vitest run apps/worker/src/storage # real cryptsetup (sudo; full mount test needs device-mapper)
 sudo infra/iptables-workspaces.sh apply|remove|status
 ```
 

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ResourceLimits, TemplateManifest } from "@pocketdesk/core";
+import type { HomeMount } from "../storage/home-store.js";
 
 /** Everything the worker needs to know to run one workspace. */
 export interface WorkspaceRequest {
@@ -8,6 +9,23 @@ export interface WorkspaceRequest {
   template: TemplateManifest;
   /** Overrides the template's defaults (already validated by web). */
   limits?: Partial<ResourceLimits>;
+  /** Where /home/pocketdesk comes from. Defaults to the owner's named volume. */
+  home?: HomeMount;
+}
+
+/** Only these host paths may ever be bind-mounted: an owner's unlocked home under <dir>/mnt/. */
+const HOME_BIND_PATH = /^\/(?:[A-Za-z0-9_.-]+\/)*mnt\/[A-Za-z0-9_-]{1,64}$/;
+
+function homeBind(req: WorkspaceRequest): string {
+  const home = req.home ?? { kind: "volume", name: names.homeVolume(req.ownerId) };
+  if (home.kind === "volume") {
+    if (!/^pd-home-[A-Za-z0-9_.-]+$/.test(home.name)) throw new Error("invalid home volume name");
+    return `${home.name}:${HOME_DIR}:rw`;
+  }
+  if (!HOME_BIND_PATH.test(home.path) || home.path.includes("..") || home.path.includes("docker")) {
+    throw new Error("refusing to bind-mount an unexpected host path");
+  }
+  return `${home.path}:${HOME_DIR}:rw`;
 }
 
 export interface RuntimeOptions {
@@ -80,7 +98,7 @@ export function buildContainerSpec(req: WorkspaceRequest, opts: RuntimeOptions =
       Memory: limits.memoryMb * 1024 * 1024,
       MemorySwap: limits.memoryMb * 1024 * 1024, // no extra swap
       PidsLimit: PIDS_LIMIT,
-      Binds: [`${names.homeVolume(req.ownerId)}:${HOME_DIR}:rw`],
+      Binds: [homeBind(req)],
       // Nothing else from the host: no Docker socket, no devices, no host namespaces.
       Devices: [],
       IpcMode: "private",

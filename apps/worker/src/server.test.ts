@@ -2,6 +2,7 @@ import { HealthResponse, TemplateManifest } from "@pocketdesk/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildServer } from "./server.js";
 import { FakeRuntime } from "./workspaces/fake-runtime.js";
+import { VolumeHomeStore } from "./storage/home-store.js";
 import { WorkspaceService } from "./workspaces/service.js";
 
 const TOKEN = "test-token-0123456789";
@@ -23,7 +24,11 @@ const templates = new Map([
 let app: ReturnType<typeof buildServer> | undefined;
 function make() {
   const runtime = new FakeRuntime();
-  app = buildServer({ workerToken: TOKEN, service: new WorkspaceService(runtime), templates });
+  app = buildServer({
+    workerToken: TOKEN,
+    service: new WorkspaceService(runtime, new VolumeHomeStore((n) => runtime.ensureVolume(n))),
+    templates,
+  });
   return { app, runtime };
 }
 
@@ -37,7 +42,7 @@ describe("worker server basics", () => {
     expect(() =>
       buildServer({
         workerToken: "short",
-        service: new WorkspaceService(new FakeRuntime()),
+        service: new WorkspaceService(new FakeRuntime(), new VolumeHomeStore(async () => {})),
         templates,
       }),
     ).toThrow();
@@ -102,6 +107,38 @@ describe("workspace routes", () => {
     expect(runtime.calls).toEqual([]);
   });
 
+  it("requires a well-formed home key when homes are encrypted", async () => {
+    const runtime = new FakeRuntime();
+    let seenKey: string | undefined;
+    const homes = {
+      kind: "luks" as const,
+      acquire: async (_o: string, key?: Buffer) => {
+        seenKey = key?.toString("hex");
+        return { kind: "bind" as const, path: "/var/lib/pocketdesk/mnt/user-1" };
+      },
+      release: async () => {},
+    };
+    app = buildServer({
+      workerToken: TOKEN,
+      service: new WorkspaceService(runtime, homes),
+      templates,
+      homeStorage: "luks",
+    });
+    const start = (payload: object) =>
+      app!.inject({ method: "POST", url: "/v1/workspaces/my-app/start", headers: auth, payload });
+    expect((await start({ ownerId: "user-1", template: "python-ds" })).statusCode).toBe(400);
+    expect(
+      (await start({ ownerId: "user-1", template: "python-ds", homeKey: "short" })).statusCode,
+    ).toBe(400);
+    const key = Buffer.alloc(32, 5).toString("base64");
+    const ok = await start({ ownerId: "user-1", template: "python-ds", homeKey: key });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().homeStorage).toBe("luks");
+    expect(seenKey).toBe("05".repeat(32));
+    const info = await app.inject({ method: "GET", url: "/v1/info", headers: auth });
+    expect(info.json()).toEqual({ homeStorage: "luks" });
+  });
+
   it("lists templates", async () => {
     const { app } = make();
     const res = await app.inject({ method: "GET", url: "/v1/templates", headers: auth });
@@ -137,7 +174,11 @@ describe("workspace routes", () => {
     runtime.run = async () => {
       throw new Error("docker: /var/lib/secret-path exploded");
     };
-    app = buildServer({ workerToken: TOKEN, service: new WorkspaceService(runtime), templates });
+    app = buildServer({
+      workerToken: TOKEN,
+      service: new WorkspaceService(runtime, new VolumeHomeStore((n) => runtime.ensureVolume(n))),
+      templates,
+    });
     const res = await app.inject({
       method: "POST",
       url: "/v1/workspaces/my-app/start",
