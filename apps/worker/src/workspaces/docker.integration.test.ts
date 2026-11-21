@@ -235,6 +235,25 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
     await expect(sh.restore(WS, "nope")).rejects.toMatchObject({ code: "not_found" });
   });
 
+  it("warms a template image in a throwaway locked-down container", async () => {
+    const { Warmer } = await import("./warmer.js");
+    const w = new Warmer(
+      rt,
+      new Map([["itest", { ...template, startCommand: ["/bin/sleep", "1"] }]]),
+      {
+        imagePrefix: "pocketdesk-itest",
+      },
+    );
+    // The itest image has no `true`; warming runs `true`, which fails fast but still loads layers.
+    const [s] = await w.warmOnce();
+    expect(s).toMatchObject({ template: "itest", present: true });
+    const left = await docker.listContainers({
+      all: true,
+      filters: { label: ["dev.pocketdesk.warm=true"] },
+    });
+    expect(left).toHaveLength(0);
+  });
+
   it("stop removes the container and network but keeps the home volume", async () => {
     await svc.stop(WS);
     expect(await svc.status(WS)).toBe("missing");

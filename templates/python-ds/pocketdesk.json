@@ -13,5 +13,10 @@
     "none",
     "/home/pocketdesk"
   ],
-  "labArgs": ["--disable-file-downloads", "--disable-file-uploads"]
+  "labArgs": ["--disable-file-downloads", "--disable-file-uploads"],
+  "limits": {
+    "cpus": 2,
+    "memoryMb": 4096,
+    "diskGb": 10
+  }
 }

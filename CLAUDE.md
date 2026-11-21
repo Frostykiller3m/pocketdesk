@@ -228,6 +228,21 @@ longer than `MAX_RUNTIME_HOURS` (8).
     `TUNNEL_TOKEN` is set). Cloudflare Tunnel public hostnames: app and `ws.` both →
     `http://pocketdesk-caddy:80`. `CLIENT_IP_HEADER=cf-connecting-ip` for rate limits. CI: `shell`
     (shellcheck + dry run) and `host-install` (real install on a runner). Guide: `docs/host.md`.
+- **Templates** (M6-T3): `python-ds`, `node-web` (Node 22, corepack; npm/pnpm globals and caches
+  in home), `rust` (toolchain read-only in the image, `CARGO_HOME` in home), `desktop` (Ubuntu
+  24.04, XFCE on KasmVNC `Xvnc` started by `templates/desktop/pd-desktop` on 6901 with no auth/TLS
+  because Caddy forward-auth is the only way in; VS Code, LibreOffice, GIMP). Downloaded .debs
+  print their sha256 and are checked when the `*_SHA256` build arg is set. Each manifest has
+  `labArgs` (code-server: no file up/downloads; desktop: `-SendCutText 0 -AcceptCutText 0`).
+  `/open` uses the template's `uiPort` from the worker (cached 1 min). `test/template-smoke.mjs`
+  starts a template through the real worker code and checks UI ≤ 20 s, read-only root, writable
+  home and /tmp, uid 1000 (CI `templates` matrix).
+- **Warm images** (M6-T4): `Warmer` checks every template image is present and runs a throwaway
+  locked-down container from it (no network, read-only, uid 1000, gVisor if present) on start and
+  every `WARM_INTERVAL_MINUTES` (30), so starts never pull/build and layers are cached.
+  `GET /v1/warm` reports it. Per-user pre-created containers aren't possible (home mount and
+  network are fixed at create time). Low bandwidth: the desktop runs KasmVNC with dynamic quality
+  (4–8), 24 fps and a 1080p cap. M6-T5 (Rust worker) is deferred.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

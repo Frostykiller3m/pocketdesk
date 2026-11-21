@@ -1,0 +1,18 @@
+{
+  "name": "node-web",
+  "title": "Node.js web",
+  "description": "Node.js 22 with npm, pnpm and yarn for web apps (Next.js, Vite, Express), edited in VS Code (code-server).",
+  "kind": "code",
+  "uiPort": 8080,
+  "ports": [3000, 5173],
+  "startCommand": [
+    "code-server",
+    "--bind-addr",
+    "0.0.0.0:8080",
+    "--auth",
+    "none",
+    "/home/pocketdesk"
+  ],
+  "labArgs": ["--disable-file-downloads", "--disable-file-uploads"],
+  "limits": { "cpus": 2, "memoryMb": 4096, "diskGb": 10 }
+}

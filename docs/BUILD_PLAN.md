@@ -153,12 +153,12 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
       gVisor, worker as a service, cloudflared, firewall + hardening; pinned versions, checksums.
 - [x] **M6-T2 · Tunnel routing** — Cloudflare Tunnel (free) for both origins over 443; works
       from another network.
-- [ ] **M6-T3 · Templates** — real python-ds verified, node-web, rust, desktop (XFCE + KasmVNC +
+- [x] **M6-T3 · Templates** — real python-ds verified, node-web, rust, desktop (XFCE + KasmVNC +
       VS Code + LibreOffice + GIMP); all work with read-only root; cold start <= 20 s from cache.
-- [ ] **M6-T4 · Warm pool + low bandwidth** — one pre-created container per template (start <=
+- [x] **M6-T4 · Warm pool + low bandwidth** — one pre-created container per template (start <=
       5 s); KasmVNC quality drops on slow links.
-- [ ] **M6-T5 (optional) · Rust host agent** — rewrite the worker as one static Rust binary
-      (axum, bollard, zeroize) if time allows.
+- [-] **M6-T5 (optional, deferred) · Rust host agent** — rewrite the worker as one static Rust binary
+  (axum, bollard, zeroize) if time allows.
 
 ## M7 — Hardening, E2E, evals
 

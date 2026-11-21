@@ -1,0 +1,12 @@
+{
+  "name": "desktop",
+  "title": "Linux desktop",
+  "description": "A full XFCE desktop in your browser (KasmVNC) with VS Code, LibreOffice, GIMP and a terminal.",
+  "kind": "desktop",
+  "uiPort": 6901,
+  "ports": [],
+  "startCommand": ["/usr/local/bin/pd-desktop"],
+  "labArgs": ["-SendCutText", "0", "-AcceptCutText", "0"],
+  "limits": { "cpus": 2, "memoryMb": 4096, "diskGb": 10 },
+  "tmpMb": 1024
+}

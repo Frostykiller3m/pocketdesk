@@ -4,10 +4,13 @@
 FROM python:3.12-slim
 
 ARG CODE_SERVER_VERSION=4.96.4
+ARG CODE_SERVER_SHA256=
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates git ripgrep \
- && curl -fsSL "https://github.com/coder/code-server/releases/download/v${CODE_SERVER_VERSION}/code-server_${CODE_SERVER_VERSION}_amd64.deb" -o /tmp/cs.deb \
+ && curl -fsSL "https://github.com/coder/code-server/releases/download/v${CODE_SERVER_VERSION}/code-server_${CODE_SERVER_VERSION}_$(dpkg --print-architecture).deb" -o /tmp/cs.deb \
+ && echo "code-server sha256: $(sha256sum /tmp/cs.deb | cut -d' ' -f1)" \
+ && { [ -z "$CODE_SERVER_SHA256" ] || echo "$CODE_SERVER_SHA256  /tmp/cs.deb" | sha256sum -c -; } \
  && apt-get install -y /tmp/cs.deb \
  && rm -rf /tmp/cs.deb /var/lib/apt/lists/*
 

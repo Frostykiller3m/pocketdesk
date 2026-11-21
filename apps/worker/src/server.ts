@@ -23,6 +23,7 @@ export interface WorkerOptions {
   images?: ImageBuilder;
   runtime?: import("./workspaces/runtime.js").ContainerRuntime;
   setup?: SetupRunner;
+  warmer?: import("./workspaces/warmer.js").Warmer;
   version?: string;
   logger?: boolean;
 }
@@ -309,6 +310,8 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
           return fsError(e, reply);
         }
       });
+
+      api.get("/warm", async () => ({ templates: opts.warmer?.report() ?? [] }));
 
       api.post("/workspaces/:id/collect", async (req, reply) => {
         const params = Params.safeParse(req.params);

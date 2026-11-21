@@ -14,13 +14,15 @@ import {
   WS_TOKEN_TTL_S,
 } from "./token";
 
-/** Default UI port per template until templates are stored with the workspace (M3). */
-const UI_PORT = 8080;
+/** code-server's port; used when the template's own port can't be looked up. */
+const DEFAULT_UI_PORT = 8080;
 
 export interface WsEnv {
   secret: string;
   /** e.g. https://ws.pocketdesk.localhost */
   workspaceUrl: string;
+  /** The template's UI port (code-server 8080, KasmVNC desktop 6901). */
+  uiPortFor?: (template: string) => Promise<number | undefined>;
 }
 
 const noStore = { "Cache-Control": "no-store" };
@@ -38,7 +40,11 @@ export async function handleOpen(
     return new Response("Not found", { status: 404, headers: noStore });
   }
   const [ws] = await db
-    .select({ status: workspaces.status, labMode: workspaces.labMode })
+    .select({
+      status: workspaces.status,
+      labMode: workspaces.labMode,
+      template: workspaces.template,
+    })
     .from(workspaces)
     .where(and(eq(workspaces.id, workspaceId), eq(workspaces.ownerId, userId)))
     .limit(1);
@@ -53,7 +59,8 @@ export async function handleOpen(
       headers: noStore,
     });
   }
-  const token = signWsToken({ workspaceId, userId, port: UI_PORT }, env.secret);
+  const port = (await env.uiPortFor?.(ws.template).catch(() => undefined)) ?? DEFAULT_UI_PORT;
+  const token = signWsToken({ workspaceId, userId, port }, env.secret);
   const url = new URL("/pd-claim", env.workspaceUrl);
   url.searchParams.set("t", token);
   return new Response(null, { status: 303, headers: { ...noStore, Location: url.toString() } });

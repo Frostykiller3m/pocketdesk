@@ -53,6 +53,11 @@ export interface ContainerRuntime {
     opts: ExecCaptureOptions,
   ): Promise<ExecCaptureResult>;
   imageExists(tag: string): Promise<boolean>;
+  /**
+   * Run `cmd` once in a throwaway, fully locked-down container (no network, read-only, uid 1000)
+   * to pull the image's layers into the page cache (and warm gVisor). Returns milliseconds.
+   */
+  warm(image: string, cmd: string[], useGvisor: boolean): Promise<number>;
   /** Build an image from a Dockerfile string. Streams build output lines. */
   buildImage(tag: string, dockerfile: string, onLine: (line: string) => void): Promise<void>;
   /** Owner label of the workspace's container, or null if there is none. */
@@ -326,6 +331,32 @@ export class DockerRuntime implements ContainerRuntime {
       truncated,
       timedOut: exitCode === 137 || exitCode === 124,
     };
+  }
+
+  async warm(image: string, cmd: string[], useGvisor: boolean): Promise<number> {
+    const t0 = Date.now();
+    const c = await this.docker.createContainer({
+      Image: image,
+      Cmd: cmd,
+      User: "1000:1000",
+      Labels: { "dev.pocketdesk.warm": "true" },
+      HostConfig: {
+        NetworkMode: "none",
+        ReadonlyRootfs: true,
+        CapDrop: ["ALL"],
+        SecurityOpt: ["no-new-privileges:true"],
+        Memory: 256 * 1024 * 1024,
+        PidsLimit: 64,
+        ...(useGvisor ? { Runtime: "runsc" } : {}),
+      },
+    });
+    try {
+      await c.start();
+      await c.wait();
+    } finally {
+      await c.remove({ force: true }).catch(() => undefined);
+    }
+    return Date.now() - t0;
   }
 
   async imageExists(tag: string): Promise<boolean> {

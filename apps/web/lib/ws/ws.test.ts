@@ -97,6 +97,16 @@ describe("open, claim and ws-auth", () => {
     expect(ok.headers.get("x-pocketdesk-upstream")).toBe("pd-ws-alice-ws:8080");
   });
 
+  it("hands off with the template's UI port (desktop = 6901)", async () => {
+    const withPorts: WsEnv = {
+      ...env,
+      uiPortFor: async (t) => (t === "python-ds" ? 6901 : undefined),
+    };
+    const open = await handleOpen(db, withPorts, alice, "alice-ws");
+    const token = new URL(open.headers.get("location")!).searchParams.get("t")!;
+    expect(verifyWsToken(token, SECRET)?.p).toBe(6901);
+  });
+
   it("refuses to open someone else's, a missing, or a stopped workspace", async () => {
     expect((await handleOpen(db, env, bob, "alice-ws")).status).toBe(404);
     expect((await handleOpen(db, env, alice, "nope-ws")).status).toBe(404);

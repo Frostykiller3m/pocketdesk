@@ -1,0 +1,17 @@
+#!/bin/sh
+# Start KasmVNC's X server on :1 (web client + websocket on 6901, no TLS/auth: Caddy's
+# forward-auth in front of the workspace origin is the only way in) and an XFCE session.
+# Extra arguments go to Xkasmvnc, e.g. Lab mode's "-SendCutText 0 -AcceptCutText 0".
+set -eu
+export DISPLAY=:1 XDG_RUNTIME_DIR=/tmp/runtime-pocketdesk
+mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.vnc" && chmod 0700 "$XDG_RUNTIME_DIR"
+XVNC=$(command -v Xkasmvnc || command -v Xvnc) || { echo "KasmVNC's Xvnc not found" >&2; exit 1; }
+# Low bandwidth by default: adaptive quality, capped frame rate and resolution.
+"$XVNC" :1 -interface 0.0.0.0 -websocketPort 6901 -httpd /usr/share/kasmvnc/www \
+  -disableBasicAuth -SecurityTypes None -sslOnly 0 \
+  -FrameRate 24 -DynamicQualityMin 4 -DynamicQualityMax 8 -MaxVideoResolution 1920x1080 \
+  -geometry 1600x900 -depth 24 -Log '*:stderr:30' "$@" &
+xpid=$!
+for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X1 ] && break; sleep 0.1; done
+dbus-launch --exit-with-session startxfce4 >/tmp/xfce.log 2>&1 &
+wait "$xpid"
