@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PRODUCT_NAME } from "@pocketdesk/core";
 
 export default function Home() {
@@ -8,7 +9,12 @@ export default function Home() {
         Your workspace on any computer. Sign in, code in the browser, log out and leave nothing
         behind.
       </p>
-      <p className="text-sm text-zinc-500">M0 placeholder. Sign-in and workspaces arrive in M1.</p>
+      <Link
+        href="/login"
+        className="w-fit rounded-md bg-zinc-900 px-4 py-2 text-white hover:bg-zinc-700"
+      >
+        Sign in
+      </Link>
     </main>
   );
 }

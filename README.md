@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M0 — Foundations** done. Next: M1 (sign-in and the first workspace).
+> Status: **M1-T1 — sign-in and data model** done. Next: M1-T2 (start and stop a workspace).
 
 ## Quick start (dev)
 
@@ -16,7 +16,15 @@ cp .env.example .env        # dev defaults; never commit real secrets
 pnpm dev                    # Postgres, MinIO, Caddy, web, worker
 ```
 
-Open <https://pocketdesk.localhost> (accept Caddy's local certificate the first time).
+Database migrations run automatically (the one-shot `migrate` service) before web starts.
+To run them by hand: `DATABASE_URL=postgresql://pocketdesk:pocketdesk@localhost:5432/pocketdesk pnpm --filter @pocketdesk/web db:migrate`.
+
+Open <https://pocketdesk.localhost> (accept Caddy's local certificate the first time) and sign in:
+
+- **Email:** enter any address; the magic link is printed in the web container's logs
+  (`docker compose -f infra/docker-compose.dev.yml logs -f web`).
+- **GitHub:** create an OAuth app (callback `https://pocketdesk.localhost/api/auth/callback/github`)
+  and set `GITHUB_ID` / `GITHUB_SECRET` in `.env`.
 
 - Web health: <https://pocketdesk.localhost/api/health>
 - MinIO console: <http://127.0.0.1:9001>
