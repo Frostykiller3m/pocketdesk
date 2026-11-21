@@ -138,6 +138,10 @@ longer than `MAX_RUNTIME_HOURS` (8).
   runs, Claude writes {summary, stillRunning, nextSteps} via a tool call, the answer is scrubbed
   again and stored wrapped in `recap` (latest per workspace). On by default, `users.recap_enabled`
   opt-out deletes them; both burns delete them. No AI key → no recap, nothing else changes.
+- **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
+  The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
+  UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`
+  (context binds user, workspace, SHA). Later calls serve the cache; the panel is dismissible.
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The

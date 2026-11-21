@@ -309,6 +309,32 @@ export class WorkspaceService {
     });
   }
 
+  /**
+   * Repo tour, generated once per workspace (its commit is fixed) and stored wrapped.
+   * `generate` is only called when there's no cached tour.
+   */
+  async tour(
+    userId: string,
+    id: string,
+    crypt: { wrap: (b: Buffer, ctx: string) => string; unwrap: (w: string, ctx: string) => Buffer },
+    generate: (repoUrl: string, sha: string) => Promise<{ lines: string[] }>,
+  ): Promise<{ lines: string[]; cached: boolean }> {
+    const w = await this.owned(userId, id);
+    if (!w.repoUrl || !w.repoSha)
+      throw new ServiceError("not_found", "This workspace isn't from a repo");
+    const ctx = `pocketdesk:tour:${userId}:${id}:${w.repoSha}`;
+    if (w.tourWrapped)
+      return {
+        ...(JSON.parse(crypt.unwrap(w.tourWrapped, ctx).toString()) as { lines: string[] }),
+        cached: true,
+      };
+    const tour = await generate(`${w.repoUrl}/tree/${w.repoSha}`, w.repoSha);
+    await this.setStatus(id, {
+      tourWrapped: crypt.wrap(Buffer.from(JSON.stringify({ lines: tour.lines })), ctx),
+    });
+    return { lines: tour.lines, cached: false };
+  }
+
   /** Make the DB agree with Docker when the container vanished (crash, host reboot). */
   async reconcile(userId: string, id: string): Promise<WorkspaceRow> {
     const w = await this.owned(userId, id);
