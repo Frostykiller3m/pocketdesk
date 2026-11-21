@@ -128,3 +128,18 @@ export const auditLogs = pgTable(
   },
   (t) => [index("audit_user_idx").on(t.userId), index("audit_created_idx").on(t.createdAt)],
 );
+
+export const wipeCertificates = pgTable(
+  "wipe_certificate",
+  {
+    id: id(),
+    /** Kept when the user is later deleted, so the certificate stays verifiable. */
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").$type<"workspace" | "everything">().notNull(),
+    body: jsonb("body").$type<Record<string, unknown>>().notNull(),
+    sha256: text("sha256").notNull(),
+    signature: text("signature").notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("wipe_user_idx").on(t.userId)],
+);

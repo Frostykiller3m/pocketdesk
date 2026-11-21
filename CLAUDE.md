@@ -86,6 +86,15 @@ longer than `MAX_RUNTIME_HOURS` (8).
   destroys it (close, `luksErase`, delete) on stop. Needs `HOME_STORAGE=luks`.
   `infra/host-hardening.sh check|apply` turns off unencrypted swap and core dumps on the host.
   Tools that write outside `~`, `/tmp` or `/scratch` fail by design — install into `~`.
+- **Burn** (`apps/web/lib/wipe`): _Burn workspace_ (type the exact name, 10 s cancellable
+  countdown in the UI) stops it (destroying its scratch) and deletes it; the shared home stays.
+  _Burn everything_ (type "burn everything") stops all workspaces, **deletes the wrapped home key
+  first** (crypto-shred: data is unreadable from that moment even if later steps fail), then the
+  worker (`POST /v1/homes/:owner/burn`, refused while any of the owner's workspaces run) records
+  and `luksErase`s every key slot, overwrites the 16 MiB header with random data, runs 0–3
+  optional full random passes, and deletes the file. Each burn issues a wipe certificate:
+  canonical-JSON body, `sha256`, and an HMAC `signature` (key derived from `AUTH_SECRET`),
+  stored in `wipe_certificate` and downloadable. There is no unconfirmed delete endpoint.
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The

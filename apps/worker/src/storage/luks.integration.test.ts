@@ -88,6 +88,59 @@ describe.skipIf(!enabled)("LuksHomeStore (real cryptsetup)", () => {
   });
 });
 
+describe.skipIf(!enabled)("LuksHomeStore.burn (real cryptsetup)", () => {
+  const run = makeRunner({ sudo: true });
+  const owner = `burn-${Date.now().toString(36)}`;
+  const key = randomBytes(32);
+  let dir = "";
+  let store: LuksHomeStore;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "pd-burn-"));
+    store = new LuksHomeStore(run, dir, { pbkdfMemoryKb: 32 * 1024 });
+  });
+  afterAll(async () => {
+    await run("rm", ["-rf", dir]);
+  });
+
+  it("after burn the key no longer opens anything and the file is gone", async () => {
+    await store.acquire(owner, Buffer.from(key), 1).catch((err: Error) => {
+      if (hasDm) throw err;
+    });
+    const image = store.paths(owner).image;
+    const unlocks = async () =>
+      (
+        await run("cryptsetup", ["open", "--test-passphrase", "--key-file", "-", image], {
+          input: key,
+        })
+      ).code === 0;
+    expect(await unlocks()).toBe(true);
+
+    // Keep a copy of the container to prove the erase itself makes the key useless.
+    await run("cp", [image, `${image}.copy`]);
+    await run("cryptsetup", ["luksErase", "--batch-mode", `${image}.copy`]);
+    expect(
+      (
+        await run("cryptsetup", ["open", "--test-passphrase", "--key-file", "-", `${image}.copy`], {
+          input: key,
+        })
+      ).code,
+    ).not.toBe(0);
+    await run("rm", ["-f", `${image}.copy`]);
+
+    const report = await store.burn(owner, 1);
+    expect(report).toMatchObject({
+      storage: "luks",
+      existed: true,
+      keySlotsErased: 1,
+      fullPasses: 1,
+      deleted: true,
+    });
+    expect((await run("test", ["-e", image])).code).not.toBe(0);
+    expect((await run("cryptsetup", ["status", store.paths(owner).mapper])).code).not.toBe(0);
+  });
+});
+
 describe.skipIf(!enabled)("LuksScratchStore (real cryptsetup)", () => {
   const run = makeRunner({ sudo: true });
   const ws = `scr-${Date.now().toString(36)}`;

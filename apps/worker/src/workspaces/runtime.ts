@@ -9,6 +9,8 @@ export interface ContainerRuntime {
   ensureNetwork(workspaceId: string): Promise<void>;
   removeNetwork(workspaceId: string): Promise<void>;
   ensureVolume(name: string, ownerId: string): Promise<void>;
+  /** Remove a named volume. Returns false if it didn't exist. */
+  removeVolume(name: string): Promise<boolean>;
   /** Attach another container (the Caddy edge) to the workspace network so it can proxy to it. */
   connect(workspaceId: string, container: string): Promise<void>;
   disconnect(workspaceId: string, container: string): Promise<void>;
@@ -76,6 +78,16 @@ export class DockerRuntime implements ContainerRuntime {
         Name: name,
         Labels: { [LABELS.managed]: "true", [LABELS.owner]: ownerId },
       });
+    }
+  }
+
+  async removeVolume(name: string): Promise<boolean> {
+    try {
+      await this.docker.getVolume(name).remove({ force: true });
+      return true;
+    } catch (err) {
+      if (isNotFound(err)) return false;
+      throw err;
     }
   }
 

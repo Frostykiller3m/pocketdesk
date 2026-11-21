@@ -13,7 +13,10 @@ export type AuditAction =
   | "workspace.deleted"
   | "workspace.start_failed"
   | "workspace.idle_stopped"
-  | "workspace.max_runtime_stopped";
+  | "workspace.max_runtime_stopped"
+  | "workspace.burned"
+  | "home.burned"
+  | "home.burn_failed";
 
 export async function recordAudit(
   db: Db,

@@ -32,12 +32,25 @@ const StatusResult = z.object({
 });
 export type RuntimeState = z.infer<typeof StatusResult>["state"];
 
+export const BurnReport = z.object({
+  storage: z.enum(["volume", "luks"]),
+  existed: z.boolean(),
+  keySlotsErased: z.number().int(),
+  headerBytesOverwritten: z.number().int(),
+  fullPasses: z.number().int(),
+  bytesOverwritten: z.number().int(),
+  deleted: z.boolean(),
+  method: z.string(),
+});
+export type BurnReport = z.infer<typeof BurnReport>;
+
 /** What the web app needs from the worker. A fake implements it in tests. */
 export interface WorkerApi {
   templates(): Promise<TemplateInfo[]>;
   start(workspaceId: string, body: StartBody): Promise<StartResult>;
   stop(workspaceId: string): Promise<void>;
   status(workspaceId: string): Promise<RuntimeState>;
+  burnHome(ownerId: string, fullPasses: number): Promise<BurnReport>;
 }
 
 export class WorkerError extends Error {
@@ -80,6 +93,9 @@ export class HttpWorkerClient implements WorkerApi {
   }
   async stop(workspaceId: string) {
     await this.call("POST", `/v1/workspaces/${workspaceId}/stop`);
+  }
+  async burnHome(ownerId: string, fullPasses: number) {
+    return BurnReport.parse(await this.call("POST", `/v1/homes/${ownerId}/burn`, { fullPasses }));
   }
   async status(workspaceId: string) {
     return StatusResult.parse(await this.call("GET", `/v1/workspaces/${workspaceId}`)).state;

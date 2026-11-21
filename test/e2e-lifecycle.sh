@@ -38,6 +38,7 @@ cat > apps/web/.e2e-seed.mjs <<'JS'
 import postgres from "postgres";
 const sql = postgres(process.env.DATABASE_URL, { max: 1 });
 await sql`delete from workspace`;
+await sql`delete from wipe_certificate`;
 await sql`delete from session`;
 await sql`update "user" set home_key_wrapped = null`; // each run uses a fresh VAULT_MASTER_KEY
 for (const u of ["alice", "bob"]) {
@@ -105,8 +106,32 @@ check "idle workspace is stopped automatically" "$st" "stopped"
 check "idle stop removed the container" "$(docker ps -aq --filter name="pd-ws-$ID" | wc -l | tr -d ' ')" "0"
 check "idle stop is in the log" "$(grep -c "stopped $ID (idle)" /tmp/e2e-web.log)" "1"
 
-check "delete -> 204" "$(c -o /dev/null -w '%{http_code}' "${A[@]}" -X DELETE "https://$APP/api/workspaces/$ID")" "204"
-check "list is empty after delete" "$(c "${A[@]}" "https://$APP/api/workspaces" | j 'd.workspaces.length')" "0"
+check "burn needs the exact name" "$(c -o /dev/null -w '%{http_code}' "${A[@]}" -d '{"confirm":"wrong"}' "https://$APP/api/workspaces/$ID/burn")" "400"
+check "burn workspace -> certificate" "$(c "${A[@]}" -d '{"confirm":"E2E App"}' "https://$APP/api/workspaces/$ID/burn" | j 'd.certificate.kind')" "workspace"
+check "list is empty after burn" "$(c "${A[@]}" "https://$APP/api/workspaces" | j 'd.workspaces.length')" "0"
+
+echo "  ..  burn everything"
+ID2=$(c "${A[@]}" -d '{"name":"Home Test","template":"web"}' "https://$APP/api/workspaces" | j 'd.workspace.id')
+c "${A[@]}" -X POST "https://$APP/api/workspaces/$ID2/start" >/dev/null
+docker exec "pd-ws-$ID2" /bin/sh -c 'echo my-secret-notes > /home/pocketdesk/notes.txt'
+check "home volume exists before burn" "$(docker volume ls -q --filter name=pd-home-u-alice | wc -l | tr -d ' ')" "1"
+check "burn everything needs the phrase" "$(c -o /dev/null -w '%{http_code}' "${A[@]}" -d '{"confirm":"yes"}' "https://$APP/api/burn-everything")" "400"
+CERT=$(c "${A[@]}" -d '{"confirm":"burn everything","fullPasses":0}' "https://$APP/api/burn-everything")
+CERT_ID=$(echo "$CERT" | j 'd.certificate.id')
+check "burn everything -> certificate" "$(echo "$CERT" | j 'd.certificate.body.homeKeyDestroyed')" "true"
+check "running workspace was stopped" "$(docker ps -aq --filter name="pd-ws-$ID2" | wc -l | tr -d ' ')" "0"
+check "home volume is gone" "$(docker volume ls -q --filter name=pd-home-u-alice | wc -l | tr -d ' ')" "0"
+check "no workspaces left" "$(c "${A[@]}" "https://$APP/api/workspaces" | j 'd.workspaces.length')" "0"
+check "home key deleted from the database" "$(cd apps/web && DATABASE_URL="$DATABASE_URL" node --input-type=module -e 'import p from "postgres";const s=p(process.env.DATABASE_URL,{max:1});const[r]=await s`select home_key_wrapped from "user" where id=${"u-alice"}`;console.log(r.home_key_wrapped===null);await s.end()')" "true"
+DL=$(c "${A[@]}" "https://$APP/api/certificates/$CERT_ID")
+check "certificate downloads with hash and signature" "$(echo "$DL" | j '[d.sha256.length,d.signature.length].join()')" "64,64"
+check "certificate hash matches its body" "$(echo "$DL" | node -e '
+const d=JSON.parse(require("fs").readFileSync(0,"utf8"));
+const c=v=>Array.isArray(v)?"["+v.map(c).join(",")+"]":v&&typeof v==="object"?"{"+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+c(v[k])).join(",")+"}":JSON.stringify(v);
+console.log(require("crypto").createHash("sha256").update(c(d.certificate)).digest("hex")===d.sha256)')" "true"
+check "certificates are listed" "$(c "${A[@]}" "https://$APP/api/certificates" | j 'd.certificates.length')" "2"
+check "another user can't download it" "$(c -o /dev/null -w '%{http_code}' "${B[@]}" "https://$APP/api/certificates/$CERT_ID")" "404"
+check "old unconfirmed delete endpoint is gone (4xx)" "$(c -o /dev/null -w '%{http_code}' "${A[@]}" -X DELETE "https://$APP/api/workspaces/$ID" | cut -c1)" "4"
 check "dashboard page renders for a signed-in user" "$(c "${A[@]}" "https://$APP/dashboard" | grep -c 'Your workspaces')" "1"
 
 echo "== $pass passed, $fail failed"

@@ -1,4 +1,4 @@
-import type { HomeStore } from "../storage/home-store.js";
+import type { BurnReport, HomeStore } from "../storage/home-store.js";
 import type { ScratchStore } from "../storage/scratch-store.js";
 import type { ContainerRuntime, RuntimeState } from "./runtime.js";
 import { buildContainerSpec, names, type RuntimeOptions, type WorkspaceRequest } from "./spec.js";
@@ -112,7 +112,25 @@ export class WorkspaceService {
     });
   }
 
+  /**
+   * Destroy an owner's home. Refuses while any of their workspaces runs (the web app stops them
+   * first). Serialised with starts/stops of that owner.
+   */
+  burnHome(ownerId: string, fullPasses: number): Promise<BurnReport> {
+    return this.withLock(`owner:${ownerId}`, async () => {
+      if ((await this.runtime.countRunning(ownerId)) > 0) throw new BusyError();
+      return this.homes.burn(ownerId, fullPasses);
+    });
+  }
+
   status(workspaceId: string): Promise<RuntimeState> {
     return this.runtime.state(workspaceId);
+  }
+}
+
+export class BusyError extends Error {
+  readonly statusCode = 409;
+  constructor() {
+    super("stop all of this owner's workspaces first");
   }
 }

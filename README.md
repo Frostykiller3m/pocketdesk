@@ -4,7 +4,9 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M2-T2 — session data in RAM** done. Next: M2-T3 (Burn workspace + wipe certificate).
+> Status: **M2-T3 — Burn + wipe certificates** done. Next: M2-T4 (recovery test across the whole stack).
+
+![Dashboard](docs/screenshots/dashboard.png)
 
 ## Quick start (dev)
 
