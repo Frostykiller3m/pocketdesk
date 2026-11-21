@@ -1,4 +1,12 @@
-import type { BurnReport, RuntimeState, StartBody, TemplateInfo, WorkerApi } from "./worker-client";
+import {
+  BuildFailed,
+  type BurnReport,
+  type RuntimeState,
+  type SetupState,
+  type StartBody,
+  type TemplateInfo,
+  type WorkerApi,
+} from "./worker-client";
 
 /** In-memory worker for tests. */
 export class FakeWorker implements WorkerApi {
@@ -53,6 +61,28 @@ export class FakeWorker implements WorkerApi {
       backupSnapshotsDeleted: 0,
       method: "cryptsetup luksErase (all key slots) + 16 MiB random header overwrite + delete",
     };
+  }
+  failBuild = false;
+  setups = new Map<string, SetupState>();
+  setupBodies: { id: string; commands: string[] }[] = [];
+  async buildImage(template: string, aptPackages: string[]) {
+    this.calls.push(`build:${template}:${aptPackages.join(",")}`);
+    if (this.failBuild) throw new BuildFailed(["E: Unable to locate package nope"]);
+    return aptPackages.length
+      ? {
+          image: `pocketdesk-build/${template}:0123456789abcdef`,
+          cached: false,
+          log: ["Setting up x"],
+        }
+      : { image: null, cached: true, log: [] };
+  }
+  async startSetup(id: string, body: { commands: string[] }) {
+    this.calls.push(`setup:${id}`);
+    this.setupBodies.push({ id, commands: body.commands });
+    this.setups.set(id, { state: "running", lines: ["$ git clone"], exitCode: null });
+  }
+  async getSetup(id: string): Promise<SetupState> {
+    return this.setups.get(id) ?? { state: "idle", lines: [], exitCode: null };
   }
   async status(id: string): Promise<RuntimeState> {
     return this.running.has(id) ? "running" : "missing";

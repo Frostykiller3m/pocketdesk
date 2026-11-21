@@ -5,7 +5,9 @@ import { makeRunner } from "./storage/runner.js";
 import { LuksScratchStore } from "./storage/scratch-store.js";
 import { ResticBackupStore } from "./storage/backup-store.js";
 import { DockerRuntime } from "./workspaces/runtime.js";
+import { ImageBuilder } from "./workspaces/image-builder.js";
 import { WorkspaceService } from "./workspaces/service.js";
+import { SetupRunner } from "./workspaces/setup-runner.js";
 import { loadTemplates } from "./workspaces/templates.js";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -48,6 +50,11 @@ const app = buildServer({
   service,
   templates,
   homeStorage,
+  images: new ImageBuilder(docker, {
+    imagePrefix: process.env.IMAGE_PREFIX ?? "pocketdesk",
+    imageTag: process.env.IMAGE_TAG ?? "latest",
+  }),
+  setup: new SetupRunner(docker),
   version: process.env.npm_package_version,
   logger: true,
 });

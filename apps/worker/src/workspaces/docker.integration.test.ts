@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DockerRuntime } from "./runtime.js";
 import { VolumeHomeStore } from "../storage/home-store.js";
+import { ImageBuilder } from "./image-builder.js";
+import { SetupRunner } from "./setup-runner.js";
 import { WorkspaceService } from "./service.js";
 import { names } from "./spec.js";
 
@@ -179,4 +181,100 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
     const vol = await docker.getVolume(names.homeVolume(OWNER)).inspect();
     expect(vol.Name).toBe(names.homeVolume(OWNER));
   });
+});
+
+describe.skipIf(!enabled)("image build + repo setup (real Docker, stand-in apt/git)", () => {
+  const rt = new DockerRuntime(docker);
+  const WS2 = `itest-setup-${Date.now().toString(36)}`;
+  const OWNER2 = `itest-setup-owner-${Date.now().toString(36)}`;
+  const tools = TemplateManifest.parse({
+    name: "tools",
+    title: "t",
+    description: "d",
+    kind: "code",
+    uiPort: 8080,
+    startCommand: ["/bin/sleep", "300"],
+    limits: { cpus: 0.5, memoryMb: 256, diskGb: 1 },
+  });
+  const svc = new WorkspaceService(rt, new VolumeHomeStore((n, o) => rt.ensureVolume(n, o)), {
+    imagePrefix: "pocketdesk-itest",
+    stopTimeoutS: 1,
+  });
+  let tag = "";
+
+  beforeAll(() => {
+    const script = fileURLToPath(new URL("../../test/build-itest-tools-image.sh", import.meta.url));
+    execFileSync(script, ["pocketdesk-itest/tools:latest"], { stdio: "inherit" });
+  }, 180_000);
+  afterAll(async () => {
+    await svc.stop(WS2).catch(() => undefined);
+    await docker
+      .getVolume(`pd-home-${OWNER2}`)
+      .remove()
+      .catch(() => undefined);
+    if (tag)
+      await docker
+        .getImage(tag)
+        .remove({ force: true })
+        .catch(() => undefined);
+  });
+
+  it("builds the template + packages image with BuildKit and caches it", async () => {
+    const b = new ImageBuilder(rt, { imagePrefix: "pocketdesk-itest" });
+    const first = await b.build(tools, ["ffmpeg", "libpq-dev"]);
+    tag = first.image!;
+    expect(first.cached).toBe(false);
+    expect(first.log.join("\n")).toMatch(/Setting up ffmpeg/);
+    expect((await b.build(tools, ["libpq-dev", "ffmpeg"])).cached).toBe(true);
+    const info = await docker.getImage(tag).inspect();
+    expect(info.Config.User).toBe("1000:1000");
+  }, 180_000);
+
+  it("starts from the built image and runs repo setup with a live log", async () => {
+    await svc.start({ workspaceId: WS2, ownerId: OWNER2, template: tools, image: tag });
+    const runner = new SetupRunner(rt);
+    runner.start(WS2, {
+      repoUrl: "https://github.com/me/app",
+      sha: "d".repeat(40),
+      dir: "app",
+      commands: ["echo building", "echo done-ok"],
+    });
+    for (let i = 0; i < 100 && runner.get(WS2).state === "running"; i++)
+      await new Promise((r) => setTimeout(r, 100));
+    const st = runner.get(WS2);
+    expect(st.state).toBe("done");
+    expect(st.lines).toEqual(
+      expect.arrayContaining([
+        "$ git clone https://github.com/me/app",
+        "building",
+        "done-ok",
+        "$ setup finished",
+      ]),
+    );
+    expect(
+      await exec((await docker.getContainer(`pd-ws-${WS2}`).inspect()).Id, [
+        "/bin/cat",
+        "/home/pocketdesk/app/.git/origin",
+      ]),
+    ).toBe("https://github.com/me/app");
+    expect(
+      await exec((await docker.getContainer(`pd-ws-${WS2}`).inspect()).Id, [
+        "/bin/cat",
+        "/var/lib/fake-apt/installed",
+      ]),
+    ).toBe("ffmpeg\nlibpq-dev");
+  }, 60_000);
+
+  it("reports a failing setup command", async () => {
+    const runner = new SetupRunner(rt);
+    runner.start(WS2, {
+      repoUrl: "https://github.com/me/app",
+      sha: "d".repeat(40),
+      dir: "app",
+      commands: ["echo trying", "exit 7"],
+    });
+    for (let i = 0; i < 100 && runner.get(WS2).state === "running"; i++)
+      await new Promise((r) => setTimeout(r, 100));
+    expect(runner.get(WS2)).toMatchObject({ state: "failed", exitCode: 7 });
+  }, 60_000);
 });

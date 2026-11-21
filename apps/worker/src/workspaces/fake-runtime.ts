@@ -58,6 +58,30 @@ export class FakeRuntime implements ContainerRuntime {
     this.execs.push({ id, cmd, input: input?.toString() });
     return this.execExit;
   }
+  images = new Set<string>();
+  builds: { tag: string; dockerfile: string }[] = [];
+  buildFails = false;
+  execScripts: string[] = [];
+  execStreamExit = 0;
+  async execStream(
+    id: string,
+    cmd: string[],
+    input: Buffer | undefined,
+    onLine: (l: string) => void,
+  ) {
+    this.execScripts.push(input?.toString() ?? "");
+    onLine("$ fake setup output");
+    return this.execStreamExit;
+  }
+  async imageExists(tag: string) {
+    return this.images.has(tag);
+  }
+  async buildImage(tag: string, dockerfile: string, onLine: (l: string) => void) {
+    this.builds.push({ tag, dockerfile });
+    onLine("Step 1/4 : FROM base");
+    if (this.buildFails) throw new Error("E: Unable to locate package nope");
+    this.images.add(tag);
+  }
   async ownerOf(id: string) {
     return this.containers.has(id) ? (this.owners.get(id) ?? null) : null;
   }

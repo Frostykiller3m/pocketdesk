@@ -17,6 +17,8 @@ export interface StartBody {
   homeKey?: string;
   /** vault secrets; written into the workspace's RAM-only /run/pocketdesk by the worker */
   secrets?: Record<string, string>;
+  /** image built by the worker for this template + approved system packages */
+  image?: string;
 }
 
 const StartResult = z.object({
@@ -54,6 +56,29 @@ export interface WorkerApi {
   stop(workspaceId: string): Promise<void>;
   status(workspaceId: string): Promise<RuntimeState>;
   burnHome(ownerId: string, fullPasses: number): Promise<BurnReport>;
+  /** Build (or reuse) template + system packages. Throws BuildFailed with the log on failure. */
+  buildImage(
+    template: string,
+    aptPackages: string[],
+  ): Promise<{ image: string | null; cached: boolean; log: string[] }>;
+  startSetup(
+    workspaceId: string,
+    body: { repoUrl: string; sha: string; dir: string; commands: string[] },
+  ): Promise<void>;
+  getSetup(workspaceId: string): Promise<SetupState>;
+}
+
+export const SetupState = z.object({
+  state: z.enum(["idle", "running", "done", "failed"]),
+  lines: z.array(z.string()),
+  exitCode: z.number().int().nullable(),
+});
+export type SetupState = z.infer<typeof SetupState>;
+
+export class BuildFailed extends Error {
+  constructor(readonly log: string[]) {
+    super("image build failed");
+  }
 }
 
 export class WorkerError extends Error {
@@ -99,6 +124,32 @@ export class HttpWorkerClient implements WorkerApi {
   }
   async burnHome(ownerId: string, fullPasses: number) {
     return BurnReport.parse(await this.call("POST", `/v1/homes/${ownerId}/burn`, { fullPasses }));
+  }
+  async buildImage(template: string, aptPackages: string[]) {
+    const res = await fetch(new URL("/v1/images/build", this.baseUrl), {
+      method: "POST",
+      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ template, aptPackages }),
+      signal: AbortSignal.timeout(15 * 60_000),
+      cache: "no-store",
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      image?: string | null;
+      cached?: boolean;
+      log?: string[];
+    };
+    if (res.status === 422) throw new BuildFailed(data.log ?? []);
+    if (!res.ok) throw new WorkerError(`worker build -> ${res.status}`, res.status);
+    return { image: data.image ?? null, cached: Boolean(data.cached), log: data.log ?? [] };
+  }
+  async startSetup(
+    workspaceId: string,
+    body: { repoUrl: string; sha: string; dir: string; commands: string[] },
+  ) {
+    await this.call("POST", `/v1/workspaces/${workspaceId}/setup`, body);
+  }
+  async getSetup(workspaceId: string) {
+    return SetupState.parse(await this.call("GET", `/v1/workspaces/${workspaceId}/setup`));
   }
   async status(workspaceId: string) {
     return StatusResult.parse(await this.call("GET", `/v1/workspaces/${workspaceId}`)).state;
