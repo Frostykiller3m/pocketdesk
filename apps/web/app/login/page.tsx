@@ -8,22 +8,27 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: { sent?: string; error?: string };
+  searchParams: { sent?: string; error?: string; next?: string };
 }) {
-  if (await auth()) redirect("/dashboard");
+  // Only same-site paths for the post-login redirect (no open redirects).
+  const next =
+    searchParams.next?.startsWith("/") && !searchParams.next.startsWith("//")
+      ? searchParams.next
+      : "/dashboard";
+  if (await auth()) redirect(next);
 
   const githubEnabled = Boolean(process.env.GITHUB_ID && process.env.GITHUB_SECRET);
   const emailEnabled = emailSignInEnabled();
 
   async function signInWithGitHub() {
     "use server";
-    await signIn("github", { redirectTo: "/dashboard" });
+    await signIn("github", { redirectTo: next });
   }
 
   async function signInWithEmail(formData: FormData) {
     "use server";
     const email = String(formData.get("email") ?? "").trim();
-    await signIn("email", { email, redirectTo: "/dashboard" });
+    await signIn("email", { email, redirectTo: next });
   }
 
   return (
@@ -31,7 +36,11 @@ export default async function LoginPage({
       <div>
         <h1 className="text-2xl font-semibold">Sign in to {PRODUCT_NAME}</h1>
         <p className="mt-1 text-sm text-zinc-600">
-          On a shared computer? You can scan a QR code from your phone instead (coming in M4).
+          On a shared computer?{" "}
+          <a href="/login/qr" className="underline">
+            Sign in with your phone
+          </a>{" "}
+          instead: nothing is remembered here afterwards.
         </p>
       </div>
 

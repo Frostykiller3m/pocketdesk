@@ -153,6 +153,16 @@ longer than `MAX_RUNTIME_HOURS` (8).
   `pollSetups` + `WorkspaceService.onSetupFinished` (build), `warnBeforeStop` (5 min before the
   idle/max-runtime stop, once per deadline via `workspace.stop_warned_at`), recap ready. The SW
   only opens same-origin URLs from a notification click.
+- **QR sign-in** (M4-T3): `/login/qr` on the lab computer → `POST /api/qr` (rate-limited per
+  IP) returns a 128-bit request id (in the QR, only its sha256 stored) and an 8-char code, and
+  sets a separate poll secret in an `HttpOnly; SameSite=Strict; Path=/api/qr` cookie. The page
+  waits on SSE (`/api/qr/:id/events`). The phone (`/qr/scan`: BarcodeDetector, zxing fallback;
+  or typed code) opens `/qr/approve`, which shows device, IP, time and code and warns about
+  QR phishing; lab sessions can't approve. `claim` flips approved→consumed atomically (works
+  once), needs the poll secret, and creates a `session` row with `lab=true`, 8 h, never
+  extended, sent as its own session-only cookie (`__Host-pd-lab`) because Auth.js re-sets its
+  cookie with an expiry. `lib/auth/index.ts#auth()` = Auth.js session, else Lab session
+  (`session.lab`). Codes expire in 5 min. Every step is audited. `test/e2e-qr.mjs` (browsers).
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

@@ -25,7 +25,9 @@ export class WebPushSender implements PushSender {
 }
 
 /** From VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT; null (push off) if unset. */
-export function senderFromEnv(env = process.env): WebPushSender | null {
+export function senderFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): WebPushSender | null {
   const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = env;
   if (!publicKey || !privateKey) return null;
   return new WebPushSender({
