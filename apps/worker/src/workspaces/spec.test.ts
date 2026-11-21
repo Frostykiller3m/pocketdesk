@@ -1,0 +1,88 @@
+import { TemplateManifest } from "@pocketdesk/core";
+import { describe, expect, it } from "vitest";
+import { buildContainerSpec, HOME_DIR, names } from "./spec.js";
+
+const template = TemplateManifest.parse({
+  name: "python-ds",
+  title: "Python",
+  description: "Python data science",
+  kind: "code",
+  uiPort: 8080,
+  ports: [8888],
+  startCommand: ["code-server", "--bind-addr", "0.0.0.0:8080"],
+});
+const req = { workspaceId: "my-app", ownerId: "user-123", template };
+
+describe("buildContainerSpec security invariants", () => {
+  const spec = buildContainerSpec(req);
+  const hc = spec.HostConfig;
+
+  it("runs as the non-root workspace user", () => {
+    expect(spec.User).toBe("1000:1000");
+  });
+
+  it("drops every capability and blocks privilege escalation", () => {
+    expect(hc.Privileged).toBe(false);
+    expect(hc.CapDrop).toEqual(["ALL"]);
+    expect(hc.CapAdd).toEqual([]);
+    expect(hc.SecurityOpt).toContain("no-new-privileges:true");
+  });
+
+  it("never mounts the Docker socket or any host path", () => {
+    expect(hc.Binds).toEqual([`pd-home-user-123:${HOME_DIR}:rw`]);
+    for (const bind of hc.Binds) {
+      expect(bind).not.toMatch(/docker\.sock|^\//);
+    }
+    expect(hc.Devices).toEqual([]);
+  });
+
+  it("shares no host namespaces and publishes no host ports", () => {
+    expect(hc.NetworkMode).toBe("pd-net-my-app");
+    expect(hc.NetworkMode).not.toBe("host");
+    expect(hc.PidMode).toBe("");
+    expect(hc.IpcMode).toBe("private");
+    expect(hc.PortBindings).toEqual({});
+  });
+
+  it("applies resource limits, no extra swap, a pid cap and no core dumps", () => {
+    expect(hc.NanoCpus).toBe(2e9);
+    expect(hc.Memory).toBe(4096 * 1024 * 1024);
+    expect(hc.MemorySwap).toBe(hc.Memory);
+    expect(hc.PidsLimit).toBeGreaterThan(0);
+    expect(hc.Ulimits).toContainEqual({ Name: "core", Soft: 0, Hard: 0 });
+  });
+
+  it("labels the container so the worker can find and clean it up", () => {
+    expect(spec.Labels).toMatchObject({
+      "dev.pocketdesk.managed": "true",
+      "dev.pocketdesk.workspace": "my-app",
+      "dev.pocketdesk.owner": "user-123",
+    });
+  });
+});
+
+describe("buildContainerSpec options", () => {
+  it("lets limits override the template defaults", () => {
+    const spec = buildContainerSpec({ ...req, limits: { cpus: 1, memoryMb: 1024 } });
+    expect(spec.HostConfig.NanoCpus).toBe(1e9);
+    expect(spec.HostConfig.Memory).toBe(1024 * 1024 * 1024);
+  });
+
+  it("uses gVisor when asked and the configured image", () => {
+    const spec = buildContainerSpec(req, {
+      runtime: "runsc",
+      imagePrefix: "ghcr.io/me",
+      imageTag: "v1",
+    });
+    expect(spec.HostConfig.Runtime).toBe("runsc");
+    expect(spec.Image).toBe("ghcr.io/me/python-ds:v1");
+  });
+
+  it("exposes the UI port and preview ports on the private network only", () => {
+    expect(Object.keys(buildContainerSpec(req).ExposedPorts)).toEqual(["8080/tcp", "8888/tcp"]);
+  });
+
+  it("strips unsafe characters from volume names", () => {
+    expect(names.homeVolume("a/b:c d")).toBe("pd-home-abcd");
+  });
+});

@@ -1,0 +1,61 @@
+import { TemplateManifest } from "@pocketdesk/core";
+import { describe, expect, it } from "vitest";
+import { FakeRuntime } from "./fake-runtime.js";
+import { WorkspaceService } from "./service.js";
+
+const template = TemplateManifest.parse({
+  name: "python-ds",
+  title: "Python",
+  description: "d",
+  kind: "code",
+  uiPort: 8080,
+  startCommand: ["sleep", "infinity"],
+});
+
+describe("WorkspaceService", () => {
+  it("creates the network and home volume before running the container", async () => {
+    const rt = new FakeRuntime();
+    const svc = new WorkspaceService(rt);
+    const res = await svc.start({ workspaceId: "ws-one", ownerId: "u1", template });
+    expect(rt.calls).toEqual([
+      "hasGvisor",
+      "ensureNetwork:ws-one",
+      "ensureVolume:pd-home-u1",
+      "run:pd-ws-ws-one",
+    ]);
+    expect(res).toMatchObject({ runtime: "runc", upstream: "pd-ws-ws-one:8080" });
+    expect(await svc.status("ws-one")).toBe("running");
+  });
+
+  it("uses gVisor when the host has it, and checks only once", async () => {
+    const rt = new FakeRuntime(true);
+    const svc = new WorkspaceService(rt);
+    await svc.start({ workspaceId: "ws-a", ownerId: "u1", template });
+    await svc.start({ workspaceId: "ws-b", ownerId: "u1", template });
+    expect(rt.specs.every((s) => s.HostConfig.Runtime === "runsc")).toBe(true);
+    expect(rt.calls.filter((c) => c === "hasGvisor")).toHaveLength(1);
+  });
+
+  it("stop removes the container and its network but keeps the home volume", async () => {
+    const rt = new FakeRuntime();
+    const svc = new WorkspaceService(rt);
+    await svc.start({ workspaceId: "ws-two", ownerId: "u2", template });
+    await svc.stop("ws-two");
+    expect(await svc.status("ws-two")).toBe("missing");
+    expect(rt.networks.has("ws-two")).toBe(false);
+    expect(rt.volumes.has("pd-home-u2")).toBe(true);
+  });
+
+  it("serialises start and stop on the same workspace", async () => {
+    const rt = new FakeRuntime();
+    const svc = new WorkspaceService(rt);
+    await Promise.all([
+      svc.start({ workspaceId: "ws-race", ownerId: "u3", template }),
+      svc.stop("ws-race"),
+      svc.start({ workspaceId: "ws-race", ownerId: "u3", template }),
+    ]);
+    const order = rt.calls.filter((c) => c.startsWith("run:") || c.startsWith("stop:"));
+    expect(order).toEqual(["run:pd-ws-ws-race", "stop:ws-race", "run:pd-ws-ws-race"]);
+    expect(await svc.status("ws-race")).toBe("running");
+  });
+});

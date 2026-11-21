@@ -50,7 +50,12 @@ services:
     env_file: ../.env
     environment:
       PORT: "4000"
-    # M1 mounts the Docker socket here (worker only, never workspaces).
+      TEMPLATES_DIR: /templates
+    volumes:
+      # The worker (only) talks to Docker. Workspaces never get this socket.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../templates:/templates:ro
+    user: root # needed for the Docker socket in dev; M6 runs the worker as a systemd service
     healthcheck:
       test:
         [

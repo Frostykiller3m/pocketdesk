@@ -1,0 +1,113 @@
+/**
+ * Real-Docker integration test. Runs only with DOCKER_TESTS=1 (CI job "docker", or locally).
+ *   DOCKER_TESTS=1 pnpm test
+ */
+import { TemplateManifest } from "@pocketdesk/core";
+import Docker from "dockerode";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DockerRuntime } from "./runtime.js";
+import { WorkspaceService } from "./service.js";
+import { names } from "./spec.js";
+
+const enabled = process.env.DOCKER_TESTS === "1";
+const docker = new Docker();
+const WS = `itest-${Date.now().toString(36)}`;
+const OWNER = `itest-owner-${Date.now().toString(36)}`;
+
+const template = TemplateManifest.parse({
+  name: "itest",
+  title: "Integration test",
+  description: "tiny image built from scratch",
+  kind: "code",
+  uiPort: 8080,
+  startCommand: ["/bin/sleep", "300"],
+  limits: { cpus: 0.5, memoryMb: 256, diskGb: 1 },
+});
+
+async function exec(containerId: string, cmd: string[]): Promise<string> {
+  const e = await docker
+    .getContainer(containerId)
+    .exec({ Cmd: cmd, AttachStdout: true, AttachStderr: true });
+  const stream = await e.start({});
+  const chunks: Buffer[] = [];
+  await new Promise<void>((resolve) => {
+    stream.on("data", (c: Buffer) => chunks.push(c));
+    stream.on("end", () => resolve());
+  });
+  // Strip Docker's 8-byte multiplex headers.
+  const raw = Buffer.concat(chunks);
+  let out = "";
+  for (let i = 0; i + 8 <= raw.length;) {
+    const len = raw.readUInt32BE(i + 4);
+    out += raw.subarray(i + 8, i + 8 + len).toString();
+    i += 8 + len;
+  }
+  return out.trim();
+}
+
+describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
+  const svc = new WorkspaceService(new DockerRuntime(docker), {
+    imagePrefix: "pocketdesk-itest",
+    stopTimeoutS: 1,
+  });
+  let containerId = "";
+
+  beforeAll(() => {
+    const script = fileURLToPath(new URL("../../test/build-itest-image.sh", import.meta.url));
+    execFileSync(script, ["pocketdesk-itest/itest:latest"], { stdio: "inherit" });
+  }, 120_000);
+
+  afterAll(async () => {
+    await svc.stop(WS).catch(() => undefined);
+    await docker
+      .getVolume(names.homeVolume(OWNER))
+      .remove()
+      .catch(() => undefined);
+  });
+
+  it("starts a hardened container", async () => {
+    const res = await svc.start({ workspaceId: WS, ownerId: OWNER, template });
+    containerId = res.containerId;
+    const info = await docker.getContainer(containerId).inspect();
+
+    expect(info.State.Running).toBe(true);
+    expect(info.Config.User).toBe("1000:1000");
+    expect(info.HostConfig.Privileged).toBe(false);
+    expect(info.HostConfig.CapDrop).toEqual(["ALL"]);
+    expect(info.HostConfig.SecurityOpt).toContain("no-new-privileges:true");
+    expect(info.HostConfig.Memory).toBe(256 * 1024 * 1024);
+    expect(info.HostConfig.NanoCpus).toBe(0.5e9);
+    expect(info.HostConfig.NetworkMode).toBe(names.network(WS));
+    expect(Object.keys(info.NetworkSettings.Networks)).toEqual([names.network(WS)]);
+    expect(info.Mounts.map((m) => m.Destination)).toEqual(["/home/pocketdesk"]);
+    expect(info.Mounts.some((m) => String(m.Source).includes("docker.sock"))).toBe(false);
+  });
+
+  it("runs processes as uid 1000 and can write only to its home", async () => {
+    expect(await exec(containerId, ["/usr/bin/id", "-u"])).toBe("1000");
+    // A capability-dropped, non-root process must not be able to write system paths.
+    const denied = await exec(containerId, [
+      "/bin/sh",
+      "-c",
+      "/usr/bin/touch /etc-test 2>&1 || echo DENIED",
+    ]);
+    expect(denied).toContain("DENIED");
+  });
+
+  it("is idempotent: starting again reuses the same container", async () => {
+    const again = await svc.start({ workspaceId: WS, ownerId: OWNER, template });
+    expect(again.containerId).toBe(containerId);
+  });
+
+  it("stop removes the container and network but keeps the home volume", async () => {
+    await svc.stop(WS);
+    expect(await svc.status(WS)).toBe("missing");
+    await expect(docker.getNetwork(names.network(WS)).inspect()).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    const vol = await docker.getVolume(names.homeVolume(OWNER)).inspect();
+    expect(vol.Name).toBe(names.homeVolume(OWNER));
+  });
+});

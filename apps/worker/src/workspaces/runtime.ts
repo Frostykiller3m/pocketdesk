@@ -1,0 +1,115 @@
+import Docker from "dockerode";
+import { LABELS, names, type ContainerSpec } from "./spec.js";
+
+export type RuntimeState = "running" | "stopped" | "missing";
+
+/** The small slice of Docker the worker uses. A fake implements it in unit tests. */
+export interface ContainerRuntime {
+  hasGvisor(): Promise<boolean>;
+  ensureNetwork(workspaceId: string): Promise<void>;
+  removeNetwork(workspaceId: string): Promise<void>;
+  ensureVolume(name: string, ownerId: string): Promise<void>;
+  /** Create (if needed) and start the container. Returns the container id. */
+  run(spec: ContainerSpec): Promise<string>;
+  /** Stop and remove the container. Idempotent. */
+  stopAndRemove(workspaceId: string, timeoutS: number): Promise<void>;
+  state(workspaceId: string): Promise<RuntimeState>;
+}
+
+function isNotFound(err: unknown): boolean {
+  return (
+    typeof err === "object" && err !== null && (err as { statusCode?: number }).statusCode === 404
+  );
+}
+function isNotModified(err: unknown): boolean {
+  return (
+    typeof err === "object" && err !== null && (err as { statusCode?: number }).statusCode === 304
+  );
+}
+
+export class DockerRuntime implements ContainerRuntime {
+  constructor(private readonly docker: Docker = new Docker()) {}
+
+  async hasGvisor(): Promise<boolean> {
+    const info = (await this.docker.info()) as { Runtimes?: Record<string, unknown> };
+    return Boolean(info.Runtimes && "runsc" in info.Runtimes);
+  }
+
+  async ensureNetwork(workspaceId: string): Promise<void> {
+    const name = names.network(workspaceId);
+    try {
+      await this.docker.getNetwork(name).inspect();
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+      await this.docker.createNetwork({
+        Name: name,
+        Driver: "bridge",
+        // Inter-container traffic off; host/metadata blocking is done by iptables (M1-T5).
+        Options: { "com.docker.network.bridge.enable_icc": "false" },
+        Labels: { [LABELS.managed]: "true", [LABELS.workspace]: workspaceId },
+      });
+    }
+  }
+
+  async removeNetwork(workspaceId: string): Promise<void> {
+    try {
+      await this.docker.getNetwork(names.network(workspaceId)).remove();
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+    }
+  }
+
+  async ensureVolume(name: string, ownerId: string): Promise<void> {
+    try {
+      await this.docker.getVolume(name).inspect();
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+      await this.docker.createVolume({
+        Name: name,
+        Labels: { [LABELS.managed]: "true", [LABELS.owner]: ownerId },
+      });
+    }
+  }
+
+  async run(spec: ContainerSpec): Promise<string> {
+    const existing = this.docker.getContainer(spec.name);
+    let id: string;
+    try {
+      id = (await existing.inspect()).Id;
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+      const { name, ...options } = spec;
+      id = (await this.docker.createContainer({ name, ...options })).id;
+    }
+    try {
+      await this.docker.getContainer(id).start();
+    } catch (err) {
+      if (!isNotModified(err)) throw err; // 304 = already running
+    }
+    return id;
+  }
+
+  async stopAndRemove(workspaceId: string, timeoutS: number): Promise<void> {
+    const c = this.docker.getContainer(names.container(workspaceId));
+    try {
+      await c.stop({ t: timeoutS });
+    } catch (err) {
+      if (!isNotFound(err) && !isNotModified(err)) throw err;
+    }
+    try {
+      await c.remove({ force: true, v: false }); // keep the named home volume
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+    }
+  }
+
+  async state(workspaceId: string): Promise<RuntimeState> {
+    try {
+      const info = await this.docker.getContainer(names.container(workspaceId)).inspect();
+      return info.State.Running ? "running" : "stopped";
+    } catch (err) {
+      if (isNotFound(err)) return "missing";
+      throw err;
+    }
+  }
+}
