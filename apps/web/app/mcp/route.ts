@@ -1,3 +1,4 @@
+import { RateLimiter } from "@/lib/http/rate-limit";
 import { buildMcpServer } from "@/lib/mcp/server";
 import { getSession, newSession } from "@/lib/mcp/sessions";
 import { CORS, issuer, oauthService, preflight } from "@/lib/oauth/env";
@@ -13,6 +14,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 export const OPTIONS = preflight;
+
+// Per connection: 120 calls a minute, 30 of them actions.
+const limits = { all: new RateLimiter(120, 60_000), act: new RateLimiter(30, 60_000) };
 
 function withCors(res: Response): Response {
   const headers = new Headers(res.headers);
@@ -53,6 +57,7 @@ async function handle(req: Request): Promise<Response> {
           worker: workerClient(),
           recaps: recapService(),
           approvals: approvalService(),
+          limits,
           publicUrl: issuer(),
         },
       ),

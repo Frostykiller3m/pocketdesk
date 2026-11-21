@@ -141,7 +141,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
 - [x] **M5-T3 · Action tools + approvals** — start/stop, write_file, run_command (timeout,
       output cap), snapshot/restore; risky commands need approval (MCP elicitation or PWA push);
       auto-snapshot before the first agent write.
-- [ ] **M5-T4 · Safety + "Connected AI apps"** — mask vault values in output, rate limits,
+- [x] **M5-T4 · Safety + "Connected AI apps"** — mask vault values in output, rate limits,
       audit every call, revoke one / "Kill all agent access".
 - [ ] **M5-T5 · Prompts + docs** — resume-session and explain-repo prompts; docs/mcp.md for
       Claude Desktop, Claude Code (`claude mcp add --transport http pocketdesk https://<host>/mcp`),

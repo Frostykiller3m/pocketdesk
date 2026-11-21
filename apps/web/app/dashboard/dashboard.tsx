@@ -6,6 +6,7 @@ import type { WorkspaceView } from "@/lib/workspaces/service";
 import type { TemplateInfo } from "@/lib/workspaces/worker-client";
 import { BurnDialog, CertificateList, type CertificateView } from "./burn";
 import { Approvals } from "./approvals";
+import { ConnectedApps } from "./connections";
 import { PushSettings } from "./push";
 import { Recaps } from "./recaps";
 import { Secrets } from "./secrets";
@@ -150,6 +151,7 @@ export function Dashboard() {
       <Approvals />
       <Recaps />
       <PushSettings />
+      <ConnectedApps />
 
       <form
         onSubmit={create}

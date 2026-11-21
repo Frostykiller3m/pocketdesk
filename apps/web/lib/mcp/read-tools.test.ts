@@ -148,3 +148,34 @@ describe("MCP read tools", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("MCP safety", () => {
+  it("rate-limits per connection", async () => {
+    const { RateLimiter } = await import("../http/rate-limit");
+    const limited = {
+      ...deps,
+      limits: { all: new RateLimiter(2, 60_000), act: new RateLimiter(1, 60_000) },
+    };
+    const { client } = await connectInMemory(ctx(), limited);
+    const calls = [];
+    for (let i = 0; i < 3; i++)
+      calls.push(await client.callTool({ name: "list_workspaces", arguments: {} }));
+    expect(calls.map((c) => Boolean(c.isError))).toEqual([false, false, true]);
+    expect(textOf(calls[2])).toMatch(/Too many calls/);
+    const audits = (await db.select().from(auditLogs)).map(
+      (a) => (a.meta as { outcome?: string })?.outcome,
+    );
+    expect(audits).toContain("rate_limited");
+  });
+
+  it("audits args with long values trimmed", async () => {
+    const { client } = await connectInMemory(ctx(), deps);
+    await client.callTool({
+      name: "write_file",
+      arguments: { workspace: wsId, path: "big.txt", content: "x".repeat(5000) },
+    });
+    const a = (await db.select().from(auditLogs)).find((x) => x.target === "write_file");
+    expect(JSON.stringify(a?.meta)).toContain("(5000 chars)");
+    expect(JSON.stringify(a?.meta).length).toBeLessThan(1000);
+  });
+});

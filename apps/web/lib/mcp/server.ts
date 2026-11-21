@@ -5,6 +5,7 @@ import { recordAudit } from "../auth/audit";
 import type { Db } from "../db/client";
 import type { Scope } from "../oauth/oauth";
 import type { RecapService } from "../recap/recap";
+import type { RateLimiter } from "../http/rate-limit";
 import type { ApprovalService } from "./approvals";
 import { registerActionTools } from "./action-tools";
 import { WorkerError, type WorkerApi } from "../workspaces/worker-client";
@@ -23,6 +24,8 @@ export interface McpDeps {
   worker: WorkerApi;
   recaps?: RecapService;
   approvals?: ApprovalService;
+  /** Per-connection rate limits (all calls / action calls). */
+  limits?: { all: RateLimiter; act: RateLimiter };
   /** How long a tool call waits for a PWA approval before telling the agent to retry. */
   approvalWaitMs?: number;
   /** Public app origin, for links the user opens. */
@@ -81,6 +84,20 @@ export function tool<S extends ZodRawShape>(
       const started = Date.now();
       let outcome = "ok";
       try {
+        const limited =
+          (deps.limits && !deps.limits.all.take(`grant:${ctx.grantId}`)) ||
+          (deps.limits &&
+            def.scope === "workspaces:act" &&
+            !deps.limits.act.take(`grant:${ctx.grantId}`));
+        if (limited) {
+          outcome = "rate_limited";
+          return {
+            isError: true,
+            content: [
+              { type: "text", text: "Too many calls; slow down and try again in a minute." },
+            ],
+          };
+        }
         if (!scopes.includes(def.scope)) {
           outcome = "forbidden";
           return {
