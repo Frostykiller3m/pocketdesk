@@ -1,4 +1,5 @@
 import type { HomeStore } from "../storage/home-store.js";
+import type { ScratchStore } from "../storage/scratch-store.js";
 import type { ContainerRuntime, RuntimeState } from "./runtime.js";
 import { buildContainerSpec, names, type RuntimeOptions, type WorkspaceRequest } from "./spec.js";
 
@@ -28,6 +29,8 @@ export class WorkspaceService {
       stopTimeoutS?: number;
       /** Container name of the Caddy edge, joined to each workspace network. */
       edgeContainer?: string;
+      /** Encrypted per-session scratch (LUKS hosts only). */
+      scratch?: ScratchStore;
     } = {},
   ) {}
 
@@ -60,7 +63,15 @@ export class WorkspaceService {
           req.homeKey?.fill(0);
         }
         try {
-          const spec = buildContainerSpec({ ...req, home }, { ...this.opts, runtime });
+          let scratch: string | undefined;
+          if (req.template.scratchGb > 0) {
+            if (!this.opts.scratch)
+              throw new Error(
+                "this template needs scratch space, which requires HOME_STORAGE=luks",
+              );
+            scratch = await this.opts.scratch.create(req.workspaceId, req.template.scratchGb);
+          }
+          const spec = buildContainerSpec({ ...req, home, scratch }, { ...this.opts, runtime });
           await this.runtime.ensureNetwork(req.workspaceId);
           const containerId = await this.runtime.run(spec);
           if (this.opts.edgeContainer)
@@ -74,6 +85,7 @@ export class WorkspaceService {
           };
         } catch (err) {
           await this.runtime.stopAndRemove(req.workspaceId, 1).catch(() => undefined);
+          await this.opts.scratch?.destroy(req.workspaceId).catch(() => undefined);
           if ((await this.runtime.countRunning(req.ownerId).catch(() => 1)) === 0) {
             await this.homes.release(req.ownerId).catch(() => undefined);
           }
@@ -91,6 +103,7 @@ export class WorkspaceService {
         if (this.opts.edgeContainer)
           await this.runtime.disconnect(workspaceId, this.opts.edgeContainer);
         await this.runtime.removeNetwork(workspaceId);
+        await this.opts.scratch?.destroy(workspaceId);
         // Lock the home when the owner's last workspace stops.
         if (ownerId && (await this.runtime.countRunning(ownerId)) === 0)
           await this.homes.release(ownerId);

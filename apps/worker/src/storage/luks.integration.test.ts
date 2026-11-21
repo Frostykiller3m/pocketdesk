@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LuksHomeStore } from "./home-store.js";
 import { makeRunner } from "./runner.js";
+import { LuksScratchStore } from "./scratch-store.js";
 
 const enabled = process.env.LUKS_TESTS === "1";
 const hasDm = (() => {
@@ -84,5 +85,41 @@ describe.skipIf(!enabled)("LuksHomeStore (real cryptsetup)", () => {
     await store.acquire(owner, Buffer.from(key), 1);
     expect((await run("cat", [`${p.mount}/note.txt`])).stdout.trim()).toBe(marker);
     await store.release(owner);
+  });
+});
+
+describe.skipIf(!enabled)("LuksScratchStore (real cryptsetup)", () => {
+  const run = makeRunner({ sudo: true });
+  const ws = `scr-${Date.now().toString(36)}`;
+  let dir = "";
+  let store: LuksScratchStore;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "pd-scratch-"));
+    store = new LuksScratchStore(run, dir);
+  });
+  afterAll(async () => {
+    await store.destroy(ws).catch(() => undefined);
+    await run("rm", ["-rf", dir]);
+  });
+
+  it("creates a real LUKS2 scratch volume and destroy leaves nothing behind", async () => {
+    const created = await store.create(ws, 1).catch((err: Error) => {
+      if (hasDm) throw err;
+      return null; // without device-mapper only the unlock step can fail
+    });
+    const p = store.paths(ws);
+    expect((await run("cryptsetup", ["isLuks", p.image])).code).toBe(0);
+
+    if (created) {
+      const marker = `SCRATCH-${randomBytes(8).toString("hex")}`;
+      await run("sh", ["-c", `echo ${marker} > ${created}/data.txt && sync`]);
+      expect((await run("cat", [`${created}/data.txt`])).stdout.trim()).toBe(marker);
+    }
+
+    await store.destroy(ws);
+    expect((await run("test", ["-e", p.image])).code).not.toBe(0);
+    expect((await run("cryptsetup", ["status", p.mapper])).code).not.toBe(0);
+    expect((await run("mountpoint", ["-q", p.mount])).code).not.toBe(0);
   });
 });

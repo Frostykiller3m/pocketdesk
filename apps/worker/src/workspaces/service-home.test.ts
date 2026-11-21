@@ -1,6 +1,7 @@
 import { TemplateManifest } from "@pocketdesk/core";
 import { describe, expect, it } from "vitest";
 import type { HomeMount, HomeStore } from "../storage/home-store.js";
+import type { ScratchStore } from "../storage/scratch-store.js";
 import { FakeRuntime } from "./fake-runtime.js";
 import { WorkspaceService } from "./service.js";
 import { buildContainerSpec } from "./spec.js";
@@ -89,5 +90,69 @@ describe("home bind safety", () => {
       buildContainerSpec({ ...base, home: { kind: "bind", path: "/srv/pd/mnt/u1" } }).HostConfig
         .Binds,
     ).toEqual(["/srv/pd/mnt/u1:/home/pocketdesk:rw"]);
+  });
+});
+
+describe("WorkspaceService with scratch", () => {
+  const big = TemplateManifest.parse({ ...template, scratchGb: 20 });
+  class FakeScratch implements ScratchStore {
+    live = new Set<string>();
+    async create(id: string) {
+      this.live.add(id);
+      return `/var/lib/pocketdesk/scratch-mnt/${id}`;
+    }
+    async destroy(id: string) {
+      this.live.delete(id);
+    }
+  }
+
+  it("creates scratch for templates that need it and destroys it on stop", async () => {
+    const rt = new FakeRuntime();
+    const scratch = new FakeScratch();
+    const svc = new WorkspaceService(rt, new FakeHomes(), { scratch });
+    await svc.start({
+      workspaceId: "ws-big",
+      ownerId: "u1",
+      template: big,
+      homeKey: Buffer.alloc(32, 1),
+    });
+    expect(scratch.live.has("ws-big")).toBe(true);
+    expect(rt.specs[0]!.HostConfig.Binds).toContain(
+      "/var/lib/pocketdesk/scratch-mnt/ws-big:/scratch:rw",
+    );
+    await svc.stop("ws-big");
+    expect(scratch.live.size).toBe(0);
+  });
+
+  it("destroys scratch if the container fails to start", async () => {
+    const rt = new FakeRuntime();
+    rt.run = async () => {
+      throw new Error("boom");
+    };
+    const scratch = new FakeScratch();
+    const svc = new WorkspaceService(rt, new FakeHomes(), { scratch });
+    await expect(
+      svc.start({
+        workspaceId: "ws-big",
+        ownerId: "u1",
+        template: big,
+        homeKey: Buffer.alloc(32, 1),
+      }),
+    ).rejects.toThrow();
+    expect(scratch.live.size).toBe(0);
+  });
+
+  it("refuses a scratch template when scratch isn't available", async () => {
+    const homes = new FakeHomes();
+    const svc = new WorkspaceService(new FakeRuntime(), homes);
+    await expect(
+      svc.start({
+        workspaceId: "ws-big",
+        ownerId: "u1",
+        template: big,
+        homeKey: Buffer.alloc(32, 1),
+      }),
+    ).rejects.toThrow(/scratch/);
+    expect(homes.open.size).toBe(0);
   });
 });
