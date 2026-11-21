@@ -138,6 +138,13 @@ longer than `MAX_RUNTIME_HOURS` (8).
   runs, Claude writes {summary, stillRunning, nextSteps} via a tool call, the answer is scrubbed
   again and stored wrapped in `recap` (latest per workspace). On by default, `users.recap_enabled`
   opt-out deletes them; both burns delete them. No AI key → no recap, nothing else changes.
+- **PWA** (M4-T1): `app/manifest.ts` (icons from `scripts/make-icons.py`, shortcuts New / Resume
+  last → `/resume`, share target → `/new?repo=`), and a hand-written `public/sw.js` (no
+  Serwist: the policy is small and must be auditable). It precaches only `/offline`, its chunks,
+  icons and the manifest (fetched without cookies); `/_next/static` and `/icons` are cache-first;
+  navigations are network-only with `/offline` as the fallback; `/api/*` and everything else is
+  never touched. Registered only in production and never on Lab-mode sessions. Checked by
+  `test/pwa-check.mjs` (Playwright, CI e2e job). Bump `VERSION` in sw.js when the policy changes.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

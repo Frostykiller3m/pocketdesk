@@ -116,6 +116,15 @@ jobs:
       - run: test/e2e-lifecycle.sh
         env:
           DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
+      - name: PWA (installable, shell-only cache, offline page)
+        env:
+          DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
+        run: |
+          npm i -g playwright@1 && npx playwright install --with-deps chromium
+          (cd apps/web && DB_PREPARE=0 AUTH_SECRET=ci-secret-ci-secret-ci-secret-ci-secret \
+            AUTH_URL=http://localhost:3000 NODE_ENV=production npx next start -p 3000 &)
+          for _ in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/offline && break; sleep 1; done
+          NODE_PATH="$(npm root -g)" node test/pwa-check.mjs
 
   compose:
     runs-on: ubuntu-latest
