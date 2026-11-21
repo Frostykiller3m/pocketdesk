@@ -16,7 +16,11 @@ export class WorkspaceService {
 
   constructor(
     private readonly runtime: ContainerRuntime,
-    private readonly opts: Omit<RuntimeOptions, "runtime"> & { stopTimeoutS?: number } = {},
+    private readonly opts: Omit<RuntimeOptions, "runtime"> & {
+      stopTimeoutS?: number;
+      /** Container name of the Caddy edge, joined to each workspace network. */
+      edgeContainer?: string;
+    } = {},
   ) {}
 
   private async withLock<T>(workspaceId: string, fn: () => Promise<T>): Promise<T> {
@@ -42,6 +46,8 @@ export class WorkspaceService {
       await this.runtime.ensureNetwork(req.workspaceId);
       await this.runtime.ensureVolume(names.homeVolume(req.ownerId), req.ownerId);
       const containerId = await this.runtime.run(spec);
+      if (this.opts.edgeContainer)
+        await this.runtime.connect(req.workspaceId, this.opts.edgeContainer);
       return {
         workspaceId: req.workspaceId,
         containerId,
@@ -54,6 +60,8 @@ export class WorkspaceService {
   stop(workspaceId: string): Promise<void> {
     return this.withLock(workspaceId, async () => {
       await this.runtime.stopAndRemove(workspaceId, this.opts.stopTimeoutS ?? 10);
+      if (this.opts.edgeContainer)
+        await this.runtime.disconnect(workspaceId, this.opts.edgeContainer);
       await this.runtime.removeNetwork(workspaceId);
     });
   }

@@ -9,6 +9,9 @@ export interface ContainerRuntime {
   ensureNetwork(workspaceId: string): Promise<void>;
   removeNetwork(workspaceId: string): Promise<void>;
   ensureVolume(name: string, ownerId: string): Promise<void>;
+  /** Attach another container (the Caddy edge) to the workspace network so it can proxy to it. */
+  connect(workspaceId: string, container: string): Promise<void>;
+  disconnect(workspaceId: string, container: string): Promise<void>;
   /** Create (if needed) and start the container. Returns the container id. */
   run(spec: ContainerSpec): Promise<string>;
   /** Stop and remove the container. Idempotent. */
@@ -44,8 +47,7 @@ export class DockerRuntime implements ContainerRuntime {
       await this.docker.createNetwork({
         Name: name,
         Driver: "bridge",
-        // Inter-container traffic off; host/metadata blocking is done by iptables (M1-T5).
-        Options: { "com.docker.network.bridge.enable_icc": "false" },
+        // One workspace per network; only the Caddy edge joins it. Host/metadata blocking: M1-T5.
         Labels: { [LABELS.managed]: "true", [LABELS.workspace]: workspaceId },
       });
     }
@@ -68,6 +70,25 @@ export class DockerRuntime implements ContainerRuntime {
         Name: name,
         Labels: { [LABELS.managed]: "true", [LABELS.owner]: ownerId },
       });
+    }
+  }
+
+  async connect(workspaceId: string, container: string): Promise<void> {
+    try {
+      await this.docker.getNetwork(names.network(workspaceId)).connect({ Container: container });
+    } catch (err) {
+      // 403 = already connected
+      if ((err as { statusCode?: number }).statusCode !== 403) throw err;
+    }
+  }
+
+  async disconnect(workspaceId: string, container: string): Promise<void> {
+    try {
+      await this.docker
+        .getNetwork(names.network(workspaceId))
+        .disconnect({ Container: container, Force: true });
+    } catch (err) {
+      if (!isNotFound(err) && (err as { statusCode?: number }).statusCode !== 403) throw err;
     }
   }
 

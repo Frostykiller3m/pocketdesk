@@ -27,6 +27,21 @@ describe("WorkspaceService", () => {
     expect(await svc.status("ws-one")).toBe("running");
   });
 
+  it("joins the Caddy edge to the workspace network on start and leaves on stop", async () => {
+    const rt = new FakeRuntime();
+    const svc = new WorkspaceService(rt, { edgeContainer: "pocketdesk-caddy" });
+    await svc.start({ workspaceId: "ws-edge", ownerId: "u1", template });
+    expect(rt.connected.has("ws-edge:pocketdesk-caddy")).toBe(true);
+    await svc.stop("ws-edge");
+    expect(rt.connected.size).toBe(0);
+    const order = rt.calls.filter((c) => /^(stop|disconnect|removeNetwork)/.test(c));
+    expect(order).toEqual([
+      "stop:ws-edge",
+      "disconnect:ws-edge:pocketdesk-caddy",
+      "removeNetwork:ws-edge",
+    ]);
+  });
+
   it("uses gVisor when the host has it, and checks only once", async () => {
     const rt = new FakeRuntime(true);
     const svc = new WorkspaceService(rt);

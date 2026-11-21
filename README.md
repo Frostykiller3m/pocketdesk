@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M1-T2 — worker starts and stops hardened workspace containers** done. Next: M1-T3 (Caddy routing and per-workspace auth).
+> Status: **M1-T3 — routing and per-workspace access control** done. Next: M1-T4 (dashboard: list, start, stop, open).
 
 ## Quick start (dev)
 
@@ -19,7 +19,7 @@ pnpm dev                    # Postgres, MinIO, Caddy, web, worker
 Database migrations run automatically (the one-shot `migrate` service) before web starts.
 To run them by hand: `DATABASE_URL=postgresql://pocketdesk:pocketdesk@localhost:5432/pocketdesk pnpm --filter @pocketdesk/web db:migrate`.
 
-Open <https://pocketdesk.localhost> (accept Caddy's local certificate the first time) and sign in:
+Open <https://pocketdesk.localhost> (workspaces are served from <https://ws.pocketdesk.localhost>) (accept Caddy's local certificate the first time) and sign in:
 
 - **Email:** enter any address; the magic link is printed in the web container's logs
   (`docker compose -f infra/docker-compose.dev.yml logs -f web`).

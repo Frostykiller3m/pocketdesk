@@ -1,28 +1,68 @@
-# Pocketdesk edge. Path-based routing: no wildcard domain needed, works on a free tunnel URL.
-#   /ws/<id>/*  -> workspace containers (M1-T3 adds forward_auth to web's /api/ws-auth)
-#   everything else -> web
-# The worker is NOT routed here: it is internal only.
+# Pocketdesk edge.
+#
+# Two origins so code running in a workspace can never read the app's cookies or call its API:
+#   {$PUBLIC_HOST}     -> the app (web)
+#   {$WORKSPACE_HOST}  -> /ws/<id>/*  workspaces, after forward_auth to web's /api/ws-auth
+# Path-based workspaces on one extra hostname: no wildcard domain needed (free tunnel friendly).
+# The worker is never routed here.
 {
-	# Caddy's local CA for https://pocketdesk.localhost in dev
 	local_certs
 }
 
-{$PUBLIC_HOST:pocketdesk.localhost} {
-	encode zstd gzip
-
+(security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
 		-Server
 	}
+}
 
-	handle /ws/* {
-		# Placeholder until M1-T3 wires forward_auth + per-workspace upstreams.
-		respond "Workspaces arrive in M1" 501
+{$PUBLIC_HOST:pocketdesk.localhost} {
+	import security_headers
+	encode zstd gzip
+
+	# Internal-only endpoints
+	respond /api/ws-auth* 404
+	respond /pd-claim* 404
+
+	reverse_proxy {$WEB_UPSTREAM:web:3000}
+}
+
+{$WORKSPACE_HOST:ws.pocketdesk.localhost} {
+	import security_headers
+
+	# One-time hand-off from the app: sets the path-scoped workspace cookie.
+	handle /pd-claim {
+		reverse_proxy {$WEB_UPSTREAM:web:3000}
+	}
+
+	# /ws/<id> without trailing slash -> add it (relative asset paths need it)
+	@noslash path_regexp noslash ^/ws/([a-z0-9][a-z0-9-]{2,39})$
+	handle @noslash {
+		redir * /ws/{re.noslash.1}/ 308
+	}
+
+	@ws path_regexp ws ^/ws/([a-z0-9][a-z0-9-]{2,39})/
+	handle @ws {
+		# `route` keeps this exact order: auth must see the original /ws/<id>/ path.
+		route {
+			# Never trust a client-supplied upstream.
+			request_header -X-Pocketdesk-Upstream
+
+			forward_auth {$WEB_UPSTREAM:web:3000} {
+				uri /api/ws-auth
+				copy_headers X-Pocketdesk-Upstream
+			}
+
+			uri strip_prefix /ws/{re.ws.1}
+			reverse_proxy {http.request.header.X-Pocketdesk-Upstream} {
+				header_up -X-Pocketdesk-Upstream
+			}
+		}
 	}
 
 	handle {
-		reverse_proxy web:3000
+		respond "Not found" 404
 	}
 }

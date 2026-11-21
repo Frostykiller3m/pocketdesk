@@ -13,9 +13,16 @@ export function getDb(): Db {
   if (!cached) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");
-    cached = drizzle(postgres(url, { max: Number(process.env.DB_POOL_MAX ?? 10) }), {
-      schema,
-    }) as unknown as Db;
+    cached = drizzle(
+      postgres(url, {
+        max: Number(process.env.DB_POOL_MAX ?? 10),
+        // DB_PREPARE=0 for transaction-pooling proxies (PgBouncer) and test servers
+        prepare: process.env.DB_PREPARE !== "0",
+      }),
+      {
+        schema,
+      },
+    ) as unknown as Db;
   }
   return cached;
 }

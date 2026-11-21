@@ -26,6 +26,15 @@ export class FakeRuntime implements ContainerRuntime {
     this.calls.push(`ensureVolume:${name}`);
     this.volumes.add(name);
   }
+  connected = new Set<string>();
+  async connect(id: string, container: string) {
+    this.calls.push(`connect:${id}:${container}`);
+    this.connected.add(`${id}:${container}`);
+  }
+  async disconnect(id: string, container: string) {
+    this.calls.push(`disconnect:${id}:${container}`);
+    this.connected.delete(`${id}:${container}`);
+  }
   async run(spec: ContainerSpec) {
     this.calls.push(`run:${spec.name}`);
     this.specs.push(spec);
