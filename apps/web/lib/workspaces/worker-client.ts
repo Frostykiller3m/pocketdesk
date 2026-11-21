@@ -19,6 +19,8 @@ export interface StartBody {
   secrets?: Record<string, string>;
   /** image built by the worker for this template + approved system packages */
   image?: string;
+  /** started from a Lab-mode session */
+  lab?: boolean;
 }
 
 const StartResult = z.object({

@@ -35,6 +35,11 @@ export const TemplateManifest = z.object({
   /** Extra app ports the user may preview. */
   ports: z.array(z.number().int().min(1).max(65535)).default([]),
   startCommand: z.array(z.string()).min(1),
+  /**
+   * Extra arguments in Lab mode (shared computers): e.g. code-server's --disable-file-downloads
+   * and --disable-file-uploads, or the KasmVNC flags that turn off clipboard and downloads.
+   */
+  labArgs: z.array(z.string()).default([]),
   limits: ResourceLimits.default({}),
   /**
    * RAM-backed scratch space. The root filesystem is read-only; /tmp, /var/tmp and /run are tmpfs

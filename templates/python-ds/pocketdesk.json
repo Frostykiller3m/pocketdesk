@@ -12,5 +12,6 @@
     "--auth",
     "none",
     "/home/pocketdesk"
-  ]
+  ],
+  "labArgs": ["--disable-file-downloads", "--disable-file-uploads"]
 }

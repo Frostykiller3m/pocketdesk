@@ -121,7 +121,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
   single use, denial, replay.
   ```
 
-- [ ] **M4-T4 · Lab mode**
+- [x] **M4-T4 · Lab mode**
       Done when: session-only cookies, no install prompt or push, clipboard/download off; logout
       clears Cache Storage and IndexedDB.
 

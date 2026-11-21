@@ -135,3 +135,15 @@ describe("RAM-only writable paths", () => {
     expect(buildContainerSpec(req).HostConfig.Binds).toHaveLength(1);
   });
 });
+
+describe("Lab mode", () => {
+  const labTemplate = { ...template, labArgs: ["--disable-file-downloads"] };
+  it("appends the template's lab args and sets PD_LAB only when asked", () => {
+    const lab = buildContainerSpec({ ...req, template: labTemplate, lab: true });
+    expect(lab.Cmd).toEqual([...template.startCommand, "--disable-file-downloads"]);
+    expect(lab.Env).toContain("PD_LAB=1");
+    const normal = buildContainerSpec({ ...req, template: labTemplate });
+    expect(normal.Cmd).toEqual(template.startCommand);
+    expect(normal.Env).not.toContain("PD_LAB=1");
+  });
+});

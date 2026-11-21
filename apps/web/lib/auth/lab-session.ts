@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { sessions, users } from "../db/schema";
@@ -9,6 +10,28 @@ import { sessions, users } from "../db/schema";
  */
 export const LAB_COOKIES = ["__Host-pd-lab", "pd-lab"] as const;
 export const labCookieName = (secure: boolean) => (secure ? LAB_COOKIES[0] : LAB_COOKIES[1]);
+
+/**
+ * Non-HttpOnly companion cookie: only a UI hint (skip the service worker, IndexedDB, push and the
+ * install prompt). Never used for auth.
+ */
+export const LAB_UI_COOKIE = "pd-lab-ui";
+export const labUiCookie = (secure: boolean) =>
+  `${LAB_UI_COOKIE}=1; Path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
+export const clearLabUiCookie = (secure: boolean) =>
+  `${LAB_UI_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
+
+/** Set by the login form when "shared computer" is ticked; read once by /api/lab/convert. */
+export const LAB_WANT_COOKIE = "pd-lab-want";
+
+export const LAB_SESSION_MS = 8 * 60 * 60_000; // matches the 8 h workspace cap
+
+export async function createLabSession(db: Db, userId: string, now = new Date()) {
+  const sessionToken = randomBytes(32).toString("base64url");
+  const expires = new Date(now.getTime() + LAB_SESSION_MS);
+  await db.insert(sessions).values({ sessionToken, userId, expires, lab: true });
+  return { sessionToken, expires };
+}
 
 /** Session-only: no Expires / Max-Age on purpose. */
 export function labCookie(token: string, secure: boolean): string {

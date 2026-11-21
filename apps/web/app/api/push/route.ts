@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { auth } from "@/lib/auth";
 import { apiHandler } from "@/lib/http/api";
 import { appDeps } from "@/lib/http/deps";
 import { pushService } from "@/lib/workspaces/env";
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
       .object({ subscription: z.unknown(), personal: z.literal(true) })
       .safeParse(body);
     if (!parsed.success) throw invalid();
+    if ((await auth())?.lab)
+      throw new ServiceError("invalid", "No notifications on shared computers (Lab mode)");
     if (!pushService().configured)
       throw new ServiceError("conflict", "Push isn't set up on this server");
     await pushService()

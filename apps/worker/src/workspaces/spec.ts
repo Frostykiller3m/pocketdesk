@@ -15,6 +15,8 @@ export interface WorkspaceRequest {
   scratch?: string;
   /** Prebuilt image (template + approved system packages). Must be one the worker built. */
   image?: string;
+  /** Lab mode (started from a shared computer): template labArgs, PD_LAB=1. */
+  lab?: boolean;
 }
 
 /** Only images built by the worker for this template are accepted as overrides. */
@@ -114,11 +116,17 @@ export function buildContainerSpec(req: WorkspaceRequest, opts: RuntimeOptions =
     Image: req.image
       ? checkedImage(req.image, req.template.name, opts)
       : names.image(req.template.name, opts),
-    Cmd: req.template.startCommand,
+    Cmd: req.lab
+      ? [...req.template.startCommand, ...req.template.labArgs]
+      : req.template.startCommand,
     User: `${WORKSPACE_UID}:${WORKSPACE_UID}`,
     WorkingDir: HOME_DIR,
     Hostname: req.workspaceId,
-    Env: [`HOME=${HOME_DIR}`, `POCKETDESK_WORKSPACE=${req.workspaceId}`],
+    Env: [
+      `HOME=${HOME_DIR}`,
+      `POCKETDESK_WORKSPACE=${req.workspaceId}`,
+      ...(req.lab ? ["PD_LAB=1"] : []),
+    ],
     ExposedPorts: Object.fromEntries(
       [req.template.uiPort, ...req.template.ports].map((p) => [`${p}/tcp`, {}]),
     ),

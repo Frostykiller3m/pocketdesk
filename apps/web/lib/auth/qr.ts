@@ -1,11 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, lt } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { qrLogins, sessions } from "../db/schema";
+import { qrLogins } from "../db/schema";
 import { recordAudit } from "./audit";
+import { createLabSession } from "./lab-session";
 
 export const QR_TTL_MS = 5 * 60_000;
-export const LAB_SESSION_MS = 8 * 60 * 60_000; // matches the 8 h workspace cap
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const b64url = (n: number) => randomBytes(n).toString("base64url");
@@ -183,9 +183,7 @@ export class QrLoginService {
       .where(and(eq(qrLogins.idHash, r.idHash), eq(qrLogins.status, "approved")))
       .returning();
     if (flipped.length === 0) throw new QrError("used", "That code was already used");
-    const sessionToken = b64url(32);
-    const expires = new Date(this.now().getTime() + LAB_SESSION_MS);
-    await this.db.insert(sessions).values({ sessionToken, userId: r.userId, expires, lab: true });
+    const { sessionToken, expires } = await createLabSession(this.db, r.userId, this.now());
     await recordAudit(this.db, { userId: r.userId, action: "qr.claimed", meta: { ...r.device } });
     return { sessionToken, userId: r.userId, expires };
   }

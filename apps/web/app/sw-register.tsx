@@ -1,18 +1,23 @@
 "use client";
 
 import { useEffect } from "react";
+import { isLab } from "@/lib/offline/snapshot";
 
-/** Registers the service worker in production, except on Lab-mode sessions (no install, no cache). */
-export function ServiceWorkerRegister({ lab }: { lab: boolean }) {
+/**
+ * Production only. In Lab mode: no service worker (unregister any), no install prompt.
+ */
+export function ServiceWorkerRegister() {
   useEffect(() => {
-    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
-    if (lab) {
+    if (isLab()) {
+      const block = (e: Event) => e.preventDefault();
+      window.addEventListener("beforeinstallprompt", block);
       void navigator.serviceWorker
-        .getRegistrations()
+        ?.getRegistrations()
         .then((rs) => rs.forEach((r) => void r.unregister()));
-      return;
+      return () => window.removeEventListener("beforeinstallprompt", block);
     }
+    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
     void navigator.serviceWorker.register("/sw.js", { scope: "/" });
-  }, [lab]);
+  }, []);
   return null;
 }

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { ServiceWorkerRegister } from "./sw-register";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,10 +14,16 @@ export const viewport: Viewport = { themeColor: "#18181b", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-zinc-50 text-zinc-900 antialiased">
-        {children}
-        <ServiceWorkerRegister lab={false} />
-      </body>
+      <head>
+        {/* Lab-mode UI hint before anything renders (the auth cookie itself is HttpOnly). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "if(document.cookie.split('; ').indexOf('pd-lab-ui=1')>=0)document.documentElement.dataset.lab='1'",
+          }}
+        />
+      </head>
+      <body className="min-h-screen bg-zinc-50 text-zinc-900 antialiased">{children}</body>
     </html>
   );
 }
