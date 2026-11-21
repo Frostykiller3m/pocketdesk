@@ -210,6 +210,11 @@ longer than `MAX_RUNTIME_HOURS` (8).
   push ("approval" type) + dashboard panel; the call waits 60 s, then tells the agent to retry
   with `approval_id`. An approval is bound to sha256(kind, workspace, command, cwd), single use,
   10 min. Lab sessions can't approve.
+- **MCP safety** (M5-T4): all agent-visible output masked with vault values; per-connection
+  limits (120 calls/min, 30 actions/min) in the `tool()` wrapper; every call audited
+  (`mcp.call` with outcome, ms, trimmed args). Dashboard "Connected AI apps"
+  (`/api/connections`): disconnect one, or "Kill all agent access"; both drop live MCP
+  sessions. Burn everything also revokes every connection.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

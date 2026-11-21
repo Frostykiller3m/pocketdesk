@@ -203,6 +203,13 @@ try {
     check("MCP Inspector lists the tools", out.includes("list_workspaces"), out.slice(0, 300));
   }
 
+  const conns = await (await fetch(`${BASE}/api/connections`, { headers: { cookie } })).json();
+  check(
+    "dashboard lists the connection",
+    conns.connections?.some((c) => c.clientName === "E2E Agent"),
+    JSON.stringify(conns),
+  );
+
   // 6. Revoke -> the next call fails
   await fetch(as.revocation_endpoint, {
     method: "POST",
