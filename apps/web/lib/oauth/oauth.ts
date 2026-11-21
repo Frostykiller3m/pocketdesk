@@ -175,7 +175,6 @@ export class OAuthService {
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
       scopes_supported: ALL_SCOPES,
-      service_documentation: `${this.issuer}/docs/mcp`,
     };
   }
 

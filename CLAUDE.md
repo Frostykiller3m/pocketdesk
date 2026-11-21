@@ -210,6 +210,7 @@ longer than `MAX_RUNTIME_HOURS` (8).
   push ("approval" type) + dashboard panel; the call waits 60 s, then tells the agent to retry
   with `approval_id`. An approval is bound to sha256(kind, workspace, command, cwd), single use,
   10 min. Lab sessions can't approve.
+- **MCP prompts + docs** (M5-T5): prompts `resume-session` (embeds the recap) and `explain-repo`; client setup in `docs/mcp.md`.
 - **MCP safety** (M5-T4): all agent-visible output masked with vault values; per-connection
   limits (120 calls/min, 30 actions/min) in the `tool()` wrapper; every call audited
   (`mcp.call` with outcome, ms, trimmed args). Dashboard "Connected AI apps"

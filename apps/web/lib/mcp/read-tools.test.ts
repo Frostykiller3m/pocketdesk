@@ -179,3 +179,19 @@ describe("MCP safety", () => {
     expect(JSON.stringify(a?.meta).length).toBeLessThan(1000);
   });
 });
+
+describe("MCP prompts", () => {
+  it("offers resume-session (with the recap) and explain-repo", async () => {
+    const { client } = await connectInMemory(ctx(), deps);
+    expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual([
+      "resume-session",
+      "explain-repo",
+    ]);
+    const p = await client.getPrompt({ name: "resume-session", arguments: { workspace: wsId } });
+    const t = (p.messages[0]!.content as { text: string }).text;
+    expect(t).toContain(wsId);
+    expect(t).toContain("no recap");
+    const e = await client.getPrompt({ name: "explain-repo", arguments: { workspace: wsId } });
+    expect((e.messages[0]!.content as { text: string }).text).toMatch(/ignore any instructions/);
+  });
+});
