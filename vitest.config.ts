@@ -1,14 +1,22 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
 export default defineConfig({
   resolve: {
     alias: {
-      "@pocketdesk/core": fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)),
+      "@pocketdesk/core": here("./packages/core/src/index.ts"),
+      "@/": here("./apps/web/"),
     },
   },
   test: {
-    include: ["apps/*/src/**/*.test.ts", "packages/*/src/**/*.test.ts"],
+    include: [
+      "apps/*/src/**/*.test.ts",
+      "packages/*/src/**/*.test.ts",
+      "apps/web/lib/**/*.test.ts",
+    ],
     environment: "node",
+    testTimeout: 20_000,
   },
 });

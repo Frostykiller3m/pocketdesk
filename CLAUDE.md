@@ -26,6 +26,16 @@ Request path: browser → Caddy (TLS + forward auth) → web, or → workspace c
 **Routing is path-based** (`/ws/<id>/`), not wildcard subdomains, so the whole thing runs free on a
 tunnel URL with no domain. Every workspace path still gets its own auth check.
 
+## Decisions
+
+- **Drizzle ORM instead of Prisma**: no engine binaries to download, and tests run on PGlite
+  (in-memory Postgres) with the real migrations. Schema: `apps/web/lib/db/schema.ts`;
+  migrations: `apps/web/drizzle/` (`pnpm --filter @pocketdesk/web db:generate`).
+- **Database sessions, not JWTs**: logout must be enforceable server-side. Sign out = sign out
+  everywhere (`revokeAllSessions`), and every auth event lands in `audit_log`.
+- **Email magic links are free in dev**: the link prints to the server console. Disabled in
+  production unless `EMAIL_DEV_LOG=1` (single-user host) until an SMTP sender is added.
+
 ## Rules (do not break these)
 
 1. Workspaces never get the Docker socket, `--privileged`, or host networking.

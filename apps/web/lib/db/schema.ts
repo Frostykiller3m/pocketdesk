@@ -1,0 +1,123 @@
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+const id = () =>
+  text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
+
+// ---------- Auth.js tables (shape required by @auth/drizzle-adapter) ----------
+
+export const users = pgTable("user", {
+  id: id(),
+  name: text("name"),
+  email: text("email").unique(),
+  emailVerified: timestamp("emailVerified", { mode: "date" }),
+  image: text("image"),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const accounts = pgTable(
+  "account",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    provider: text("provider").notNull(),
+    providerAccountId: text("providerAccountId").notNull(),
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: text("token_type"),
+    scope: text("scope"),
+    id_token: text("id_token"),
+    session_state: text("session_state"),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.providerAccountId] })],
+);
+
+export const sessions = pgTable(
+  "session",
+  {
+    sessionToken: text("sessionToken").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expires: timestamp("expires", { mode: "date" }).notNull(),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const verificationTokens = pgTable(
+  "verificationToken",
+  {
+    identifier: text("identifier").notNull(),
+    token: text("token").notNull(),
+    expires: timestamp("expires", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.identifier, t.token] })],
+);
+
+// ---------- Pocketdesk tables ----------
+
+export const workspaceStatus = pgEnum("workspace_status", [
+  "creating",
+  "stopped",
+  "starting",
+  "running",
+  "stopping",
+  "burning",
+  "error",
+]);
+
+export interface WorkspaceLimits {
+  cpus: number;
+  memoryMb: number;
+  diskGb: number;
+}
+
+export const workspaces = pgTable(
+  "workspace",
+  {
+    /** URL-safe id used in /ws/<id>/ paths; validated with WorkspaceId from @pocketdesk/core. */
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    template: text("template").notNull(),
+    status: workspaceStatus("status").notNull().default("stopped"),
+    imageTag: text("image_tag"),
+    limits: jsonb("limits")
+      .$type<WorkspaceLimits>()
+      .notNull()
+      .default(sql`'{"cpus":2,"memoryMb":4096,"diskGb":10}'::jsonb`),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { mode: "date" }),
+  },
+  (t) => [index("workspace_owner_idx").on(t.ownerId)],
+);
+
+export const auditLogs = pgTable(
+  "audit_log",
+  {
+    id: id(),
+    /** Null for events with no signed-in user (e.g. a failed sign-in). */
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    target: text("target"),
+    meta: jsonb("meta").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_user_idx").on(t.userId), index("audit_created_idx").on(t.createdAt)],
+);

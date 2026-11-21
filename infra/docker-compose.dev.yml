@@ -13,6 +13,22 @@ services:
       test: ["CMD-SHELL", "pg_isready -U pocketdesk"]
       interval: 5s
       retries: 10
+    ports:
+      - "127.0.0.1:5432:5432" # localhost only, for running migrations/tools from your machine
+    networks: [internal, edge]
+
+  migrate:
+    # One-shot: applies DB migrations, then exits. Uses the build stage (full repo + deps).
+    build:
+      context: ..
+      dockerfile: infra/web.Dockerfile
+      target: build
+    env_file: ../.env
+    working_dir: /repo/apps/web
+    command: ["node", "scripts/migrate.mjs"]
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks: [internal]
 
   minio:
@@ -53,8 +69,8 @@ services:
       dockerfile: infra/web.Dockerfile
     env_file: ../.env
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       worker:
         condition: service_healthy
     networks: [internal, edge]
