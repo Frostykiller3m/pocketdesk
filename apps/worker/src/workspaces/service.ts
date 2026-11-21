@@ -18,6 +18,8 @@ export interface StartRequest extends Omit<WorkspaceRequest, "home"> {
   homeKey?: Buffer;
   /** Vault secrets, written into the running workspace's RAM-only /run/pocketdesk. */
   secrets?: Record<string, string>;
+  /** Prebuilt image from ImageBuilder (template + approved system packages). */
+  image?: string;
 }
 
 /** Orchestrates one workspace's lifecycle. Serialises operations per workspace and per owner. */

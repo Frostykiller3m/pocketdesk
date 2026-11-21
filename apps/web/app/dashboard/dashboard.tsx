@@ -5,6 +5,7 @@ import type { WorkspaceView } from "@/lib/workspaces/service";
 import type { TemplateInfo } from "@/lib/workspaces/worker-client";
 import { BurnDialog, CertificateList, type CertificateView } from "./burn";
 import { Secrets } from "./secrets";
+import { SetupPanel } from "./setup-panel";
 
 const BUSY = new Set(["starting", "stopping", "creating", "burning"]);
 
@@ -54,6 +55,7 @@ export function Dashboard() {
   const [fullPasses, setFullPasses] = useState(0);
   const [certs, setCerts] = useState<CertificateView[]>([]);
   const [lastCert, setLastCert] = useState<CertificateView | null>(null);
+  const [logFor, setLogFor] = useState<string | null>(null);
 
   const loadCerts = useCallback(async () => {
     const d = await api<{ certificates: CertificateView[] }>("GET", "/api/certificates");
@@ -210,6 +212,19 @@ export function Dashboard() {
                     {busy ? "Working…" : "Start"}
                   </button>
                 )}
+                {w.hasConfig && (
+                  <button
+                    onClick={() => setLogFor(logFor === w.id ? null : w.id)}
+                    className="rounded-md px-3 py-1.5 text-sm hover:bg-zinc-100"
+                  >
+                    {w.setupStatus === "failed"
+                      ? "Setup failed"
+                      : w.setupStatus === "running"
+                        ? "Setting up…"
+                        : "Setup log"}
+                  </button>
+                )}
+                {logFor === w.id && <SetupPanel id={w.id} onChanged={() => void refresh()} />}
                 <button
                   disabled={busy}
                   onClick={() => setBurning(w)}

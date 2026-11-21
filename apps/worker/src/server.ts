@@ -7,7 +7,9 @@ import {
   type HealthResponse,
   type TemplateManifest,
 } from "@pocketdesk/core";
+import type { ImageBuilder } from "./workspaces/image-builder.js";
 import { isValidSecretName, MAX_SECRET_BYTES, MAX_SECRETS } from "./workspaces/secrets.js";
+import type { SetupRunner } from "./workspaces/setup-runner.js";
 import { BusyError, type WorkspaceService } from "./workspaces/service.js";
 
 export interface WorkerOptions {
@@ -16,6 +18,8 @@ export interface WorkerOptions {
   service: WorkspaceService;
   templates: Map<string, TemplateManifest>;
   homeStorage?: "volume" | "luks";
+  images?: ImageBuilder;
+  setup?: SetupRunner;
   version?: string;
   logger?: boolean;
 }
@@ -35,6 +39,18 @@ const StartBody = z.object({
     .record(z.string().refine(isValidSecretName), z.string().max(MAX_SECRET_BYTES))
     .refine((r) => Object.keys(r).length <= MAX_SECRETS)
     .optional(),
+  /** An image this worker built for this template (checked again in buildContainerSpec). */
+  image: z.string().max(200).optional(),
+});
+const BuildBody = z.object({
+  template: z.string().regex(/^[a-z0-9-]+$/),
+  aptPackages: z.array(z.string().regex(/^[a-z0-9][a-z0-9+.-]{0,62}$/)).max(50),
+});
+const SetupBody = z.object({
+  repoUrl: z.string().max(300),
+  sha: z.string().regex(/^[0-9a-f]{40}$/),
+  dir: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}$/),
+  commands: z.array(z.string().min(1).max(500)).max(30),
 });
 
 function tokensMatch(given: string, expected: string): boolean {
@@ -100,7 +116,9 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
           limits: body.data.limits,
           homeKey: body.data.homeKey ? Buffer.from(body.data.homeKey, "base64") : undefined,
           secrets: body.data.secrets,
+          image: body.data.image,
         });
+        opts.setup?.forget(params.data.id);
         return reply.code(200).send(result);
       });
 
@@ -109,6 +127,46 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
         if (!params.success) return reply.code(400).send({ error: "invalid_request" });
         await opts.service.stop(params.data.id);
         return reply.code(204).send();
+      });
+
+      api.post("/images/build", async (req, reply) => {
+        const body = BuildBody.safeParse(req.body);
+        if (!body.success || !opts.images)
+          return reply.code(400).send({ error: "invalid_request" });
+        const template = opts.templates.get(body.data.template);
+        if (!template) return reply.code(404).send({ error: "unknown_template" });
+        try {
+          return await opts.images.build(template, body.data.aptPackages);
+        } catch (err) {
+          return reply
+            .code(422)
+            .send({ error: "build_failed", log: (err as { log?: string[] }).log ?? [] });
+        }
+      });
+
+      api.post("/workspaces/:id/setup", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        const body = SetupBody.safeParse(req.body);
+        if (!params.success || !body.success || !opts.setup)
+          return reply.code(400).send({ error: "invalid_request" });
+        if ((await opts.service.status(params.data.id)) !== "running")
+          return reply.code(409).send({ error: "not_running" });
+        try {
+          return opts.setup.start(params.data.id, body.data);
+        } catch (err) {
+          return reply.code(409).send({
+            error: (err as Error).message.includes("already")
+              ? "already_running"
+              : "invalid_request",
+          });
+        }
+      });
+
+      api.get("/workspaces/:id/setup", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        if (!params.success || !opts.setup)
+          return reply.code(400).send({ error: "invalid_request" });
+        return opts.setup.get(params.data.id);
       });
 
       api.post("/homes/:ownerId/burn", async (req, reply) => {

@@ -123,6 +123,14 @@ longer than `MAX_RUNTIME_HOURS` (8).
   tags stripped) → `checkCommands` denylist (`packages/core/src/denylist.ts`) → review page
   `/new` → `POST /api/workspaces` with `repo.config`. The server re-runs the denylist on what is
   finally submitted and refuses flagged commands unless `acknowledgeFlags` is true.
+- **Build + setup** (M3-T3): on start, a repo workspace's approved `aptPackages` are baked into
+  `<prefix>-build/<template>:<hash>` (generated Dockerfile, numeric `USER 0:0` then `1000:1000`,
+  cached, concurrent builds shared); `buildContainerSpec` only accepts those tags. Then, until it
+  succeeds once, `SetupRunner` clones the repo into `~/<repo>` at the approved SHA and runs the
+  approved commands via `sh -s` on stdin, streaming lines (`GET /v1/workspaces/:id/setup`). The
+  web app polls, masks vault secret values in logs, and stores the last 200 lines. After a
+  failure, `POST /api/workspaces/:id/fix` asks Claude for a corrected config (template fixed,
+  log treated as untrusted); the user approves via `PUT .../config` (denylist re-checked).
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The

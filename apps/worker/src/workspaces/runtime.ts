@@ -21,6 +21,16 @@ export interface ContainerRuntime {
   state(workspaceId: string): Promise<RuntimeState>;
   /** Run a command in the workspace (as its user), feeding `input` on stdin. Returns the exit code. */
   exec(workspaceId: string, cmd: string[], input?: Buffer): Promise<number>;
+  /** Like exec, but streams output lines (stdout + stderr) to onLine. */
+  execStream(
+    workspaceId: string,
+    cmd: string[],
+    input: Buffer | undefined,
+    onLine: (line: string) => void,
+  ): Promise<number>;
+  imageExists(tag: string): Promise<boolean>;
+  /** Build an image from a Dockerfile string. Streams build output lines. */
+  buildImage(tag: string, dockerfile: string, onLine: (line: string) => void): Promise<void>;
   /** Owner label of the workspace's container, or null if there is none. */
   ownerOf(workspaceId: string): Promise<string | null>;
   /** How many running workspace containers this owner has. */
@@ -165,6 +175,95 @@ export class DockerRuntime implements ContainerRuntime {
       await new Promise((r) => setTimeout(r, 50));
     }
     return 1;
+  }
+
+  async execStream(
+    workspaceId: string,
+    cmd: string[],
+    input: Buffer | undefined,
+    onLine: (line: string) => void,
+  ): Promise<number> {
+    const container = this.docker.getContainer(names.container(workspaceId));
+    const e = await container.exec({
+      Cmd: cmd,
+      AttachStdin: true,
+      AttachStdout: true,
+      AttachStderr: true,
+    });
+    const stream = await e.start({ hijack: true, stdin: true });
+    let buf = Buffer.alloc(0);
+    let partial = "";
+    const emit = (text: string) => {
+      partial += text;
+      const parts = partial.split("\n");
+      partial = parts.pop() ?? "";
+      for (const p of parts) onLine(p.replace(/\r$/, ""));
+    };
+    await new Promise<void>((resolve, reject) => {
+      stream.on("data", (chunk: Buffer) => {
+        // Docker multiplexed stream: 8-byte header [type,0,0,0,len(4)] then payload.
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 8) {
+          const len = buf.readUInt32BE(4);
+          if (buf.length < 8 + len) break;
+          emit(buf.subarray(8, 8 + len).toString("utf8"));
+          buf = buf.subarray(8 + len);
+        }
+      });
+      stream.on("end", () => resolve());
+      stream.on("error", reject);
+      stream.write(input ?? Buffer.alloc(0));
+      // half-close stdin so `sh -s` sees EOF
+      (stream as unknown as { end: () => void }).end();
+    });
+    if (partial) onLine(partial);
+    for (let i = 0; i < 100; i++) {
+      const info = await e.inspect();
+      if (!info.Running) return info.ExitCode ?? 1;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return 1;
+  }
+
+  async imageExists(tag: string): Promise<boolean> {
+    try {
+      await this.docker.getImage(tag).inspect();
+      return true;
+    } catch (err) {
+      if (isNotFound(err)) return false;
+      throw err;
+    }
+  }
+
+  async buildImage(tag: string, dockerfile: string, onLine: (line: string) => void): Promise<void> {
+    const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = await mkdtemp(join(tmpdir(), "pd-build-"));
+    try {
+      await writeFile(join(dir, "Dockerfile"), dockerfile);
+      const stream = await this.docker.buildImage(
+        { context: dir, src: ["Dockerfile"] },
+        { t: tag, rm: true, forcerm: true },
+      );
+      await new Promise<void>((resolve, reject) => {
+        this.docker.modem.followProgress(
+          stream,
+          (err: Error | null, out: { error?: string }[]) => {
+            const failed = err ?? out.find((o) => o.error);
+            if (failed)
+              reject(new Error(err ? err.message : String((failed as { error?: string }).error)));
+            else resolve();
+          },
+          (ev: { stream?: string; error?: string }) => {
+            const text = ev.stream ?? ev.error;
+            if (text) for (const l of text.split("\n")) if (l.trim()) onLine(l);
+          },
+        );
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   async ownerOf(workspaceId: string): Promise<string | null> {

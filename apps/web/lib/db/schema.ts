@@ -118,6 +118,10 @@ export const workspaces = pgTable(
     /** The environment config the user approved (EnvironmentConfig). */
     config: jsonb("config").$type<Record<string, unknown>>(),
     configApprovedAt: timestamp("config_approved_at", { mode: "date" }),
+    /** Repo setup: null (not yet), running, done, failed. */
+    setupStatus: text("setup_status").$type<"running" | "done" | "failed">(),
+    /** Last 200 lines of the image build / setup log, secrets masked. */
+    setupLog: text("setup_log"),
   },
   (t) => [index("workspace_owner_idx").on(t.ownerId), index("workspace_status_idx").on(t.status)],
 );

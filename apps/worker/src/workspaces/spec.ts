@@ -13,6 +13,17 @@ export interface WorkspaceRequest {
   home?: HomeMount;
   /** Host path of this session's encrypted scratch volume, bound at /scratch. */
   scratch?: string;
+  /** Prebuilt image (template + approved system packages). Must be one the worker built. */
+  image?: string;
+}
+
+/** Only images built by the worker for this template are accepted as overrides. */
+function checkedImage(image: string, template: string, opts: RuntimeOptions): string {
+  const prefix = `${opts.imagePrefix ?? "pocketdesk"}-build/${template}:`;
+  if (!image.startsWith(prefix) || !/^[0-9a-f]{16}$/.test(image.slice(prefix.length))) {
+    throw new Error("refusing an image the worker didn't build for this template");
+  }
+  return image;
 }
 
 export const SCRATCH_DIR = "/scratch";
@@ -100,7 +111,9 @@ export function buildContainerSpec(req: WorkspaceRequest, opts: RuntimeOptions =
   const limits = { ...req.template.limits, ...req.limits };
   return {
     name: names.container(req.workspaceId),
-    Image: names.image(req.template.name, opts),
+    Image: req.image
+      ? checkedImage(req.image, req.template.name, opts)
+      : names.image(req.template.name, opts),
     Cmd: req.template.startCommand,
     User: `${WORKSPACE_UID}:${WORKSPACE_UID}`,
     WorkingDir: HOME_DIR,

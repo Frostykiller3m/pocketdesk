@@ -6,7 +6,7 @@ import { parseRepoUrl } from "../repo/read-repo";
 import { recordAudit } from "../auth/audit";
 import type { Db } from "../db/client";
 import { workspaces } from "../db/schema";
-import type { WorkerApi } from "./worker-client";
+import { BuildFailed, type WorkerApi } from "./worker-client";
 
 export const MAX_WORKSPACES_PER_USER = 5;
 
@@ -49,6 +49,7 @@ export function toView(w: WorkspaceRow) {
     lastError: w.lastError,
     repoUrl: w.repoUrl,
     hasConfig: w.config !== null,
+    setupStatus: w.setupStatus,
   };
 }
 export type WorkspaceView = ReturnType<typeof toView>;
@@ -161,13 +162,35 @@ export class WorkspaceService {
     try {
       key = this.homeKeyFor ? await this.homeKeyFor(userId) : undefined;
       const secrets = this.secretsFor ? await this.secretsFor(userId) : {};
+      // Repo workspaces: template + approved system packages, built once and cached by the worker.
+      let image: string | undefined;
+      if (w.config) {
+        const cfg = EnvironmentConfig.parse(w.config);
+        try {
+          image = (await this.worker.buildImage(w.template, cfg.aptPackages)).image ?? undefined;
+        } catch (e) {
+          if (!(e instanceof BuildFailed)) throw e;
+          await this.setStatus(id, {
+            status: "error",
+            lastError: "Building the image failed",
+            setupStatus: "failed",
+            setupLog: (await this.mask(userId, e.log.slice(-200))).join("\n"),
+          });
+          throw new ServiceError(
+            "worker_failed",
+            "Building the image failed: open the setup log, or ask Claude to fix it",
+          );
+        }
+      }
       await this.worker.start(id, {
         ownerId: userId,
         template: w.template,
         ...(key ? { homeKey: key.toString("base64") } : {}),
         ...(Object.keys(secrets).length ? { secrets } : {}),
+        ...(image ? { image } : {}),
       });
     } catch (err) {
+      if (err instanceof ServiceError) throw err;
       console.error(`[pocketdesk] start ${id} failed:`, (err as Error).message);
       await this.setStatus(id, { status: "error", lastError: "Could not start the workspace" });
       await recordAudit(this.db, { userId, action: "workspace.start_failed", target: id });
@@ -176,7 +199,25 @@ export class WorkspaceService {
       key?.fill(0);
     }
     const now = this.now();
-    const row = await this.setStatus(id, { status: "running", startedAt: now, lastUsedAt: now });
+    let row = await this.setStatus(id, { status: "running", startedAt: now, lastUsedAt: now });
+    // First start of a repo workspace: clone at the approved commit and run the approved setup.
+    if (w.config && w.repoUrl && w.repoSha && w.setupStatus !== "done") {
+      const cfg = EnvironmentConfig.parse(w.config);
+      try {
+        await this.worker.startSetup(id, {
+          repoUrl: w.repoUrl,
+          sha: w.repoSha,
+          dir: parseRepoUrl(w.repoUrl).repo,
+          commands: cfg.setupCommands,
+        });
+        row = await this.setStatus(id, { setupStatus: "running", setupLog: null });
+      } catch {
+        row = await this.setStatus(id, {
+          setupStatus: "failed",
+          setupLog: "! setup could not be started",
+        });
+      }
+    }
     await recordAudit(this.db, { userId, action: "workspace.started", target: id });
     return row;
   }
@@ -209,6 +250,55 @@ export class WorkspaceService {
     if (w.status !== "stopped") await this.stop(userId, id);
     await this.db.delete(workspaces).where(eq(workspaces.id, id));
     await recordAudit(this.db, { userId, action: "workspace.deleted", target: id });
+  }
+
+  /** Replace any of the user's vault secret values that appear in log lines. */
+  private async mask(userId: string, lines: string[]): Promise<string[]> {
+    const secrets: Record<string, string> =
+      (await this.secretsFor?.(userId).catch(() => ({}))) ?? {};
+    const values = Object.values(secrets).filter((v) => v.length >= 4);
+    return lines.map((l) => values.reduce<string>((acc, v) => acc.split(v).join("•••"), l));
+  }
+
+  /** Setup progress: live from the worker while running; persisted (masked) once finished. */
+  async setup(
+    userId: string,
+    id: string,
+  ): Promise<{ status: WorkspaceRow["setupStatus"]; lines: string[] }> {
+    const w = await this.owned(userId, id);
+    if (w.setupStatus !== "running")
+      return { status: w.setupStatus, lines: w.setupLog ? w.setupLog.split("\n") : [] };
+    const live = await this.worker.getSetup(id).catch(() => null);
+    if (!live || live.state === "idle") return { status: "running", lines: [] };
+    const lines = await this.mask(userId, live.lines.slice(-200));
+    if (live.state === "done" || live.state === "failed") {
+      await this.setStatus(id, { setupStatus: live.state, setupLog: lines.join("\n") });
+      return { status: live.state, lines };
+    }
+    return { status: "running", lines };
+  }
+
+  /** Replace the approved config (e.g. Claude's fix after a failed setup). Setup runs again on next start. */
+  async replaceConfig(userId: string, id: string, input: unknown): Promise<WorkspaceRow> {
+    const w = await this.owned(userId, id);
+    const parsed = z
+      .object({ config: EnvironmentConfig, acknowledgeFlags: z.boolean().default(false) })
+      .safeParse(input);
+    if (!parsed.success || !w.repoUrl) throw new ServiceError("invalid", "Invalid config");
+    if (parsed.data.config.template !== w.template)
+      throw new ServiceError("invalid", "The template can't change");
+    const cfg = parsed.data.config;
+    const commands = [...cfg.setupCommands, ...(cfg.startCommand ? [cfg.startCommand] : [])];
+    const flagged = checkCommands(commands).filter((c) => c.flags.length > 0);
+    if (flagged.length > 0 && !parsed.data.acknowledgeFlags) {
+      throw new ServiceError("invalid", `Review the ${flagged.length} flagged command(s) first`);
+    }
+    return this.setStatus(id, {
+      config: cfg,
+      configApprovedAt: this.now(),
+      setupStatus: null,
+      lastError: null,
+    });
   }
 
   /** Make the DB agree with Docker when the container vanished (crash, host reboot). */
