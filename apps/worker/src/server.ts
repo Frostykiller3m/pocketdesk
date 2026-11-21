@@ -8,7 +8,7 @@ import {
   type TemplateManifest,
 } from "@pocketdesk/core";
 import { capOutput, COLLECT_SCRIPT } from "./workspaces/collect.js";
-import { FsError, WorkspaceFiles } from "./workspaces/files.js";
+import { FsError, WorkspaceFiles, WorkspaceShell } from "./workspaces/files.js";
 import type { ImageBuilder } from "./workspaces/image-builder.js";
 import { isValidSecretName, MAX_SECRET_BYTES, MAX_SECRETS } from "./workspaces/secrets.js";
 import type { SetupRunner } from "./workspaces/setup-runner.js";
@@ -233,6 +233,80 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
             return reply.code(status).send({ error: err.code, message: err.message });
           }
           throw err;
+        }
+      });
+
+      // ---- Agent commands + snapshots (MCP action tools) ----
+      const shell = opts.runtime ? new WorkspaceShell(opts.runtime) : undefined;
+      const ExecBody = z.object({
+        ownerId: OwnerId,
+        command: z.string().min(1).max(10_000),
+        cwd: z.string().max(4096).default("."),
+        timeoutS: z.number().int().min(1).max(600).default(60),
+        maxBytes: z
+          .number()
+          .int()
+          .min(1024)
+          .max(1024 * 1024)
+          .default(64 * 1024),
+      });
+      const SnapName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+      const SnapBody = z.object({
+        ownerId: OwnerId,
+        op: z.enum(["create", "list", "restore"]),
+        name: SnapName.optional(),
+        keep: z.number().int().min(1).max(20).default(5),
+      });
+      const guard = async (id: string, ownerId: string, reply: import("fastify").FastifyReply) => {
+        if (!opts.runtime || !shell) return reply.code(400).send({ error: "invalid_request" });
+        if ((await opts.runtime.ownerOf(id)) !== ownerId)
+          return reply.code(404).send({ error: "not_found" });
+        if ((await opts.service.status(id)) !== "running")
+          return reply
+            .code(409)
+            .send({ error: "not_running", message: "The workspace isn't running" });
+        return null;
+      };
+      const fsError = (err: unknown, reply: import("fastify").FastifyReply) => {
+        if (err instanceof FsError) {
+          const status = {
+            escape: 403,
+            not_found: 404,
+            is_dir: 400,
+            not_running: 409,
+            failed: 500,
+          }[err.code];
+          return reply.code(status).send({ error: err.code, message: err.message });
+        }
+        throw err;
+      };
+      api.post("/workspaces/:id/exec", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        const body = ExecBody.safeParse(req.body);
+        if (!params.success || !body.success)
+          return reply.code(400).send({ error: "invalid_request" });
+        const blocked = await guard(params.data.id, body.data.ownerId, reply);
+        if (blocked) return blocked;
+        const b = body.data;
+        return shell!
+          .exec(params.data.id, b.command, b.cwd, b.timeoutS, b.maxBytes)
+          .catch((e) => fsError(e, reply));
+      });
+      api.post("/workspaces/:id/snapshots", async (req, reply) => {
+        const params = Params.safeParse(req.params);
+        const body = SnapBody.safeParse(req.body);
+        if (!params.success || !body.success)
+          return reply.code(400).send({ error: "invalid_request" });
+        const blocked = await guard(params.data.id, body.data.ownerId, reply);
+        if (blocked) return blocked;
+        const { op, name, keep } = body.data;
+        try {
+          if (op === "list") return { snapshots: await shell!.snapshots(params.data.id) };
+          if (!name) return reply.code(400).send({ error: "invalid_request" });
+          if (op === "create") return await shell!.snapshot(params.data.id, name, keep);
+          return await shell!.restore(params.data.id, name);
+        } catch (e) {
+          return fsError(e, reply);
         }
       });
 

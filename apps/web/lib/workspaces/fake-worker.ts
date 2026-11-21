@@ -5,7 +5,9 @@ import {
   type SetupState,
   type StartBody,
   type TemplateInfo,
+  type ExecBody,
   type FilesOps,
+  type SnapshotBody,
   type WorkerApi,
   WorkerError,
 } from "./worker-client";
@@ -110,6 +112,46 @@ export class FakeWorker implements WorkerApi {
     const content = Buffer.from(b.contentBase64 ?? "", "base64").toString();
     files.set(path, content);
     return { path, bytes: content.length } as FilesOps[O]["out"];
+  }
+
+  execs: { id: string; body: ExecBody }[] = [];
+  onExec: (body: ExecBody) => { exitCode?: number; stdout?: string; stderr?: string } = () => ({});
+  async exec(id: string, body: ExecBody) {
+    this.calls.push(`exec:${id}`);
+    if (!this.running.has(id)) throw new WorkerError("not running", 409);
+    if ((body.cwd ?? ".").includes("..")) throw new WorkerError("escape", 403);
+    this.execs.push({ id, body });
+    const r = this.onExec(body);
+    return {
+      exitCode: r.exitCode ?? 0,
+      stdout: r.stdout ?? "",
+      stderr: r.stderr ?? "",
+      truncated: false,
+      timedOut: false,
+    };
+  }
+  snaps = new Map<string, Map<string, Map<string, string>>>();
+  async snapshots(id: string, body: SnapshotBody) {
+    this.calls.push(`snapshot:${body.op}:${id}`);
+    if (!this.running.has(id)) throw new WorkerError("not running", 409);
+    const mine = this.snaps.get(id) ?? new Map<string, Map<string, string>>();
+    this.snaps.set(id, mine);
+    if (body.op === "list")
+      return {
+        snapshots: [...mine.keys()].map((name) => ({
+          name,
+          bytes: 1,
+          createdAt: new Date(0).toISOString(),
+        })),
+      };
+    if (body.op === "create") {
+      mine.set(body.name!, new Map(this.fs.get(id) ?? []));
+      return { name: body.name, bytes: 1 };
+    }
+    const snap = mine.get(body.name!);
+    if (!snap) throw new WorkerError("not found", 404);
+    this.fs.set(id, new Map(snap));
+    return { restored: body.name };
   }
 
   async stop(id: string) {

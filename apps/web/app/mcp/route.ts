@@ -2,7 +2,12 @@ import { buildMcpServer } from "@/lib/mcp/server";
 import { getSession, newSession } from "@/lib/mcp/sessions";
 import { CORS, issuer, oauthService, preflight } from "@/lib/oauth/env";
 import { getDb } from "@/lib/db/client";
-import { recapService, workerClient, workspaceService } from "@/lib/workspaces/env";
+import {
+  approvalService,
+  recapService,
+  workerClient,
+  workspaceService,
+} from "@/lib/workspaces/env";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,6 +52,7 @@ async function handle(req: Request): Promise<Response> {
           workspaces: workspaceService(),
           worker: workerClient(),
           recaps: recapService(),
+          approvals: approvalService(),
           publicUrl: issuer(),
         },
       ),

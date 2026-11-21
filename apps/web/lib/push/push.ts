@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { pushSubscriptions, users } from "../db/schema";
 
-export type PushType = "build" | "autostop" | "recap";
+export type PushType = "build" | "autostop" | "recap" | "approval";
 export type PushPrefs = Record<PushType, boolean>;
 
 /** What the browser hands us from PushManager.subscribe(). */
@@ -17,7 +17,7 @@ export const PushSubscriptionInput = z.object({
 });
 
 export const PushPrefsInput = z
-  .object({ build: z.boolean(), autostop: z.boolean(), recap: z.boolean() })
+  .object({ build: z.boolean(), autostop: z.boolean(), recap: z.boolean(), approval: z.boolean() })
   .partial();
 
 /** Kept small and free of secrets: push services relay it (encrypted, but still). */
@@ -75,7 +75,8 @@ export class PushService {
       .select({ p: users.pushPrefs })
       .from(users)
       .where(eq(users.id, userId));
-    return u?.p ?? { build: true, autostop: true, recap: true };
+    // Types added later default to on.
+    return { build: true, autostop: true, recap: true, approval: true, ...(u?.p ?? {}) };
   }
 
   async setPrefs(userId: string, input: unknown): Promise<PushPrefs> {

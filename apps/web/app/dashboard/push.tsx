@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { isLab } from "@/lib/offline/snapshot";
 
-type Prefs = { build: boolean; autostop: boolean; recap: boolean };
+type Prefs = { build: boolean; autostop: boolean; recap: boolean; approval: boolean };
 interface Status {
   configured: boolean;
   publicKey: string | null;
@@ -15,6 +15,7 @@ const LABELS: Record<keyof Prefs, string> = {
   build: "Setup finished",
   autostop: "Auto-stop in 5 min",
   recap: "Recap ready",
+  approval: "AI app needs approval",
 };
 
 async function send(method: string, body?: unknown) {

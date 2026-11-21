@@ -55,6 +55,10 @@ export type BurnReport = z.infer<typeof BurnReport>;
 export interface WorkerApi {
   templates(): Promise<TemplateInfo[]>;
   start(workspaceId: string, body: StartBody): Promise<StartResult>;
+  /** Run a shell command for an agent (cwd confined to home, capped, as uid 1000). */
+  exec(workspaceId: string, body: ExecBody): Promise<ExecResult>;
+  /** Snapshots stored inside the (encrypted) home. */
+  snapshots(workspaceId: string, body: SnapshotBody): Promise<unknown>;
   /** Confined file operations inside a running workspace (MCP tools). */
   files<O extends keyof FilesOps>(
     workspaceId: string,
@@ -89,6 +93,32 @@ export class BuildFailed extends Error {
   constructor(readonly log: string[]) {
     super("image build failed");
   }
+}
+
+export interface ExecBody {
+  ownerId: string;
+  command: string;
+  cwd?: string;
+  timeoutS?: number;
+  maxBytes?: number;
+}
+export interface ExecResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  truncated: boolean;
+  timedOut: boolean;
+}
+export interface SnapshotBody {
+  ownerId: string;
+  op: "create" | "list" | "restore";
+  name?: string;
+  keep?: number;
+}
+export interface SnapshotInfo {
+  name: string;
+  bytes: number;
+  createdAt: string;
 }
 
 export interface FilesOps {
@@ -170,6 +200,28 @@ export class HttpWorkerClient implements WorkerApi {
   }
   async stop(workspaceId: string) {
     await this.call("POST", `/v1/workspaces/${workspaceId}/stop`);
+  }
+  async exec(workspaceId: string, body: ExecBody) {
+    const res = await fetch(new URL(`/v1/workspaces/${workspaceId}/exec`, this.baseUrl), {
+      method: "POST",
+      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(((body.timeoutS ?? 60) + 30) * 1000),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new WorkerError(`worker exec -> ${res.status}`, res.status);
+    return (await res.json()) as ExecResult;
+  }
+  async snapshots(workspaceId: string, body: SnapshotBody) {
+    const res = await fetch(new URL(`/v1/workspaces/${workspaceId}/snapshots`, this.baseUrl), {
+      method: "POST",
+      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10 * 60_000),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new WorkerError(`worker snapshots -> ${res.status}`, res.status);
+    return (await res.json()) as unknown;
   }
   async files<O extends keyof FilesOps>(workspaceId: string, op: O, body: FilesOps[O]["in"]) {
     return (await this.call(

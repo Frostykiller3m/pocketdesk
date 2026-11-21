@@ -8,7 +8,8 @@ ROOT="$(mktemp -d)"
 DF="$(mktemp)"
 trap 'rm -rf "$ROOT" "$DF"' EXIT
 for bin in /bin/sh /bin/sleep /usr/bin/id /bin/cat /usr/bin/touch /bin/mkdir /bin/grep \
-  /usr/bin/realpath /usr/bin/find /usr/bin/head /usr/bin/stat /usr/bin/dirname /usr/bin/timeout /bin/ln /usr/bin/yes "$@"; do
+  /usr/bin/realpath /usr/bin/find /usr/bin/head /usr/bin/stat /usr/bin/dirname /usr/bin/timeout /bin/ln /usr/bin/yes \
+  /bin/tar /bin/gzip /bin/rm /bin/mv /bin/ls /usr/bin/tail "$@"; do
   real="$(readlink -f "$bin")"
   mkdir -p "$ROOT$(dirname "$bin")"
   cp "$real" "$ROOT$bin"

@@ -1,6 +1,7 @@
 import { getOrCreateHomeKey } from "../crypto/home-key";
 import { masterKeyFrom } from "../crypto/wrap";
 import { getDb } from "../db/client";
+import { ApprovalService } from "../mcp/approvals";
 import { PushService } from "../push/push";
 import { senderFromEnv } from "../push/web-push-sender";
 import { RecapService } from "../recap/recap";
@@ -17,6 +18,12 @@ let burn: BurnService | undefined;
 let vaultInstance: Vault | undefined;
 let recapInstance: RecapService | undefined;
 let pushInstance: PushService | undefined;
+
+let approvalsInstance: ApprovalService | undefined;
+export function approvalService(): ApprovalService {
+  approvalsInstance ??= new ApprovalService(getDb(), pushService());
+  return approvalsInstance;
+}
 
 export function pushService(): PushService {
   pushInstance ??= new PushService(getDb(), senderFromEnv());

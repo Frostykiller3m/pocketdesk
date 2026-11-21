@@ -7,7 +7,7 @@ import Docker from "dockerode";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { WorkspaceFiles } from "./files.js";
+import { WorkspaceFiles, WorkspaceShell } from "./files.js";
 import { DockerRuntime } from "./runtime.js";
 import { VolumeHomeStore } from "../storage/home-store.js";
 import { ImageBuilder } from "./image-builder.js";
@@ -200,6 +200,39 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
     const ok = await rt.execCapture(WS, ["/usr/bin/id", "-u"], { maxBytes: 1000, timeoutS: 5 });
     expect(ok.stdout.toString().trim()).toBe("1000");
     expect(ok.exitCode).toBe(0);
+  });
+
+  it("agent shell: runs as uid 1000 in home, cwd can't leave it, output capped, runaway killed", async () => {
+    const sh = new WorkspaceShell(rt);
+    const r = await sh.exec(
+      WS,
+      "id -u; echo hi > made-by-agent.txt; cat made-by-agent.txt",
+      "proj",
+    );
+    expect(r.stdout.split("\n").slice(0, 2)).toEqual(["1000", "hi"]);
+    expect(r.exitCode).toBe(0);
+    await expect(sh.exec(WS, "true", "../../etc")).rejects.toMatchObject({ code: "escape" });
+    const loud = await sh.exec(WS, "yes", ".", 2, 2048);
+    expect(loud.stdout.length).toBe(2048);
+    expect(loud.timedOut).toBe(true);
+    const fail = await sh.exec(WS, "exit 3");
+    expect(fail.exitCode).toBe(3);
+  });
+
+  it("snapshots: create, list, restore (files added later are removed, snapshots kept)", async () => {
+    const sh = new WorkspaceShell(rt);
+    const files = new WorkspaceFiles(rt);
+    await files.write(WS, "keep.txt", Buffer.from("v1"));
+    const snap = await sh.snapshot(WS, "before-agent");
+    expect(snap.bytes).toBeGreaterThan(0);
+    await files.write(WS, "keep.txt", Buffer.from("v2 broken"));
+    await files.write(WS, "junk.txt", Buffer.from("junk"));
+    expect((await sh.snapshots(WS)).map((s) => s.name)).toContain("before-agent");
+    await sh.restore(WS, "before-agent");
+    expect((await files.read(WS, "keep.txt")).content).toBe("v1");
+    await expect(files.read(WS, "junk.txt")).rejects.toMatchObject({ code: "not_found" });
+    expect((await sh.snapshots(WS)).map((s) => s.name)).toContain("before-agent");
+    await expect(sh.restore(WS, "nope")).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("stop removes the container and network but keeps the home volume", async () => {

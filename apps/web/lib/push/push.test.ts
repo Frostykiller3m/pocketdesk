@@ -57,7 +57,12 @@ describe("PushService", () => {
     expect(await push.notify(alice, "build", msg)).toBe(2);
     expect(sender.sent.map((s) => s.endpoint)).not.toContain(sub(3).endpoint);
     await push.setPrefs(alice, { build: false });
-    expect(await push.prefs(alice)).toEqual({ build: false, autostop: true, recap: true });
+    expect(await push.prefs(alice)).toEqual({
+      build: false,
+      autostop: true,
+      recap: true,
+      approval: true,
+    });
     expect(await push.notify(alice, "build", msg)).toBe(0);
     expect(await push.notify(alice, "recap", msg)).toBe(2);
   });
