@@ -5,6 +5,8 @@ import { recordAudit } from "../auth/audit";
 import type { Db } from "../db/client";
 import type { Scope } from "../oauth/oauth";
 import type { RecapService } from "../recap/recap";
+import type { ApprovalService } from "./approvals";
+import { registerActionTools } from "./action-tools";
 import { WorkerError, type WorkerApi } from "../workspaces/worker-client";
 import { toView, type WorkspaceService } from "../workspaces/service";
 
@@ -20,6 +22,9 @@ export interface McpDeps {
   workspaces: WorkspaceService;
   worker: WorkerApi;
   recaps?: RecapService;
+  approvals?: ApprovalService;
+  /** How long a tool call waits for a PWA approval before telling the agent to retry. */
+  approvalWaitMs?: number;
   /** Public app origin, for links the user opens. */
   publicUrl: string;
 }
@@ -166,6 +171,7 @@ export function buildMcpServer(ctx: McpContext, deps: McpDeps): McpServer {
   );
 
   registerReadTools(server, ctx, deps);
+  registerActionTools(server, ctx, deps);
   registerResources(server, ctx, deps);
   return server;
 }

@@ -138,7 +138,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
       protected-resource metadata, dynamic client registration; MCP Inspector connects.
 - [x] **M5-T2 · Read tools** — list_workspaces, read_file, list_dir, search_files,
       get_preview_url; resources recap/logs; path escapes fail (realpath, confined to home).
-- [ ] **M5-T3 · Action tools + approvals** — start/stop, write_file, run_command (timeout,
+- [x] **M5-T3 · Action tools + approvals** — start/stop, write_file, run_command (timeout,
       output cap), snapshot/restore; risky commands need approval (MCP elicitation or PWA push);
       auto-snapshot before the first agent write.
 - [ ] **M5-T4 · Safety + "Connected AI apps"** — mask vault values in output, rate limits,

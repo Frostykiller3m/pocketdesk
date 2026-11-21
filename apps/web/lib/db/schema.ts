@@ -32,7 +32,7 @@ export const users = pgTable("user", {
   homeKeyWrapped: text("home_key_wrapped"),
   /** Which Web Push notifications the user wants. */
   pushPrefs: jsonb("push_prefs")
-    .$type<{ build: boolean; autostop: boolean; recap: boolean }>()
+    .$type<{ build: boolean; autostop: boolean; recap: boolean; approval?: boolean }>()
     .notNull()
     .default({ build: true, autostop: true, recap: true }),
 });
@@ -299,4 +299,34 @@ export const oauthTokens = pgTable(
     rotatedAt: timestamp("rotated_at", { mode: "date" }),
   },
   (t) => [index("oauth_token_grant_idx").on(t.grantId)],
+);
+
+/**
+ * A human-in-the-loop approval for a risky agent action, used when the MCP client can't ask the
+ * user itself (no elicitation): the PWA shows it and pushes a notification. Single use.
+ */
+export const mcpApprovals = pgTable(
+  "mcp_approval",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantId: text("grant_id").notNull(),
+    clientName: text("client_name").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    kind: text("kind", { enum: ["run_command", "restore_snapshot"] }).notNull(),
+    /** What the user sees: the exact command / snapshot name. */
+    detail: text("detail").notNull(),
+    reasons: jsonb("reasons").$type<string[]>().notNull(),
+    /** sha256 of kind + workspace + detail (+cwd): an approval only unlocks that exact action. */
+    actionHash: text("action_hash").notNull(),
+    status: text("status", { enum: ["pending", "approved", "denied", "used"] })
+      .notNull()
+      .default("pending"),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+    decidedAt: timestamp("decided_at", { mode: "date" }),
+  },
+  (t) => [index("mcp_approval_user_idx").on(t.userId)],
 );

@@ -92,6 +92,13 @@
       "when": 1795278256436,
       "tag": "0012_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795279459428,
+      "tag": "0013_mcp_approvals",
+      "breakpoints": true
     }
   ]
 }

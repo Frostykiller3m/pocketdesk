@@ -145,3 +145,117 @@ export class WorkspaceFiles {
     return { path: rel(r.stdout.toString().trim()), bytes: content.length };
   }
 }
+
+/** Run a shell command for an agent: cwd confined to home, as uid 1000, time- and output-capped. */
+export const EXEC_SCRIPT = String.raw`H="${HOME_DIR}"
+p=$(realpath -m -- "$H/$1")
+case "$p" in "$H"|"$H"/*) ;; *) echo "pd:escape" >&2; exit 64 ;; esac
+cd -- "$p" 2>/dev/null || { echo "pd:notfound" >&2; exit 66; }
+[ -r /run/pocketdesk/env ] && . /run/pocketdesk/env
+exec /bin/sh -c "$2"`;
+
+/**
+ * Snapshots live inside the home (~/.pocketdesk/snapshots), so they're encrypted with it and
+ * destroyed by Burn. Big rebuildable folders are skipped.
+ */
+const SNAP_DIR = `${HOME_DIR}/.pocketdesk/snapshots`;
+const SKIP = [".pocketdesk", "node_modules", ".venv", ".cache"];
+export const SNAPSHOT_SCRIPT = String.raw`set -eu
+H="${HOME_DIR}"; D="${SNAP_DIR}"
+mkdir -p "$D"
+case "$1" in
+  create)
+    tar -czf "$D/$2.tgz.part" ${SKIP.map((s) => `--exclude=./${s}`).join(" ")} -C "$H" . || [ $? -eq 1 ]
+    mv "$D/$2.tgz.part" "$D/$2.tgz"
+    ls -1t "$D" | grep '\.tgz$' | tail -n +$(( $3 + 1 )) | while read -r f; do rm -f -- "$D/$f"; done
+    stat -c %s -- "$D/$2.tgz" ;;
+  list)
+    find "$D" -maxdepth 1 -name '*.tgz' -printf '%f\t%s\t%T@\n' ;;
+  restore)
+    [ -f "$D/$2.tgz" ] || { echo "pd:notfound" >&2; exit 66; }
+    find "$H" -mindepth 1 -maxdepth 1 ${SKIP.map((s) => `! -name ${s}`).join(" ")} -exec rm -rf -- {} +
+    tar -xzf "$D/$2.tgz" -C "$H" ;;
+  *) exit 2 ;;
+esac`;
+
+export interface ExecResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  truncated: boolean;
+  timedOut: boolean;
+}
+
+export class WorkspaceShell {
+  constructor(private readonly runtime: ContainerRuntime) {}
+
+  async exec(
+    id: string,
+    command: string,
+    cwd = ".",
+    timeoutS = 60,
+    maxBytes = 64 * 1024,
+  ): Promise<ExecResult> {
+    const r = await this.runtime.execCapture(
+      id,
+      ["/bin/sh", "-c", EXEC_SCRIPT, "pd-exec", cwd, command],
+      {
+        maxBytes,
+        timeoutS,
+      },
+    );
+    const stderr = r.stderr.toString("utf8");
+    if (r.exitCode === 64 && stderr.includes("pd:escape"))
+      throw new FsError("escape", "cwd is outside the home folder");
+    if (r.exitCode === 66 && stderr.includes("pd:notfound"))
+      throw new FsError("not_found", "cwd doesn't exist");
+    return {
+      exitCode: r.exitCode,
+      stdout: r.stdout.toString("utf8"),
+      stderr,
+      truncated: r.truncated,
+      timedOut: r.timedOut,
+    };
+  }
+
+  private async snap(id: string, args: string[], timeoutS = 300) {
+    const r = await this.runtime.execCapture(
+      id,
+      ["/bin/sh", "-c", SNAPSHOT_SCRIPT, "pd-snap", ...args],
+      {
+        maxBytes: 64 * 1024,
+        timeoutS,
+      },
+    );
+    if (r.exitCode === 66) throw new FsError("not_found", "No such snapshot");
+    if (r.timedOut) throw new FsError("failed", "Snapshot timed out (home too big?)");
+    if (r.exitCode !== 0)
+      throw new FsError("failed", `Snapshot failed: ${r.stderr.toString().slice(-300)}`);
+    return r.stdout.toString();
+  }
+
+  async snapshot(id: string, name: string, keep = 5) {
+    const size = Number((await this.snap(id, ["create", name, String(keep)])).trim());
+    return { name, bytes: size };
+  }
+
+  async snapshots(id: string) {
+    return (await this.snap(id, ["list"], 30))
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => {
+        const [file, size, mtime] = l.split("\t");
+        return {
+          name: file!.replace(/\.tgz$/, ""),
+          bytes: Number(size),
+          createdAt: new Date(Number(mtime) * 1000).toISOString(),
+        };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async restore(id: string, name: string) {
+    await this.snap(id, ["restore", name]);
+    return { restored: name };
+  }
+}

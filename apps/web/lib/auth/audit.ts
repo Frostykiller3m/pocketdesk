@@ -29,7 +29,9 @@ export type AuditAction =
   | "auth.lab_sign_out"
   | "mcp.authorized"
   | "mcp.revoked"
-  | "mcp.call";
+  | "mcp.call"
+  | "mcp.approved"
+  | "mcp.denied";
 
 export async function recordAudit(
   db: Db,

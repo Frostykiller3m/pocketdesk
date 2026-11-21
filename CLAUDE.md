@@ -198,6 +198,18 @@ longer than `MAX_RUNTIME_HOURS` (8).
   Output shown to agents is masked with the user's vault values (`WorkspaceService.maskText`).
   Tests: `lib/mcp/read-tools.test.ts` (in-memory MCP client, `lib/mcp/harness.ts`) and real
   Docker in `docker.integration.test.ts`.
+- **MCP action tools** (M5-T3): `start_workspace`, `stop_workspace`, `write_file`,
+  `run_command` (worker `POST /exec`: `sh -c` as uid 1000, cwd confined to home, vault env
+  sourced, `timeout -s KILL`, 64 KB caps, output masked), `snapshot_workspace`,
+  `list_snapshots`, `restore_snapshot`. Snapshots are tar.gz files inside the home
+  (`~/.pocketdesk/snapshots`, so encrypted and burned with it; skips node_modules/.venv/.cache;
+  newest 5). Each MCP session snapshots a workspace before its first write/command.
+  Approvals (`lib/mcp/action-tools.ts#requireApproval`): risky commands (`lib/mcp/risk.ts` =
+  core denylist + rm -r, git push/reset --hard, find -delete, /run/pocketdesk, dd/mkfs) and every
+  restore need the user: MCP elicitation if the client supports it, else a `mcp_approval` row +
+  push ("approval" type) + dashboard panel; the call waits 60 s, then tells the agent to retry
+  with `approval_id`. An approval is bound to sha256(kind, workspace, command, cwd), single use,
+  10 min. Lab sessions can't approve.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`
