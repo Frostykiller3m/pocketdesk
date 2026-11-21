@@ -134,7 +134,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
 
 ## M5 — Bring your own AI (MCP)
 
-- [ ] **M5-T1 · MCP server + OAuth** — remote MCP (Streamable HTTP) at /mcp, OAuth 2.1 + PKCE,
+- [x] **M5-T1 · MCP server + OAuth** — remote MCP (Streamable HTTP) at /mcp, OAuth 2.1 + PKCE,
       protected-resource metadata, dynamic client registration; MCP Inspector connects.
 - [ ] **M5-T2 · Read tools** — list_workspaces, read_file, list_dir, search_files,
       get_preview_url; resources recap/logs; path escapes fail (realpath, confined to home).

@@ -241,3 +241,62 @@ export const qrLogins = pgTable(
   },
   (t) => [index("qr_expires_idx").on(t.expiresAt)],
 );
+
+// ---------- OAuth 2.1 for the MCP server ("bring your own AI") ----------
+
+/** Dynamically registered MCP clients (RFC 7591). Public clients: no secret, PKCE required. */
+export const oauthClients = pgTable("oauth_client", {
+  id: id(),
+  name: text("name").notNull(),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+/** One per (user, approval): what "Connected AI apps" lists and revokes. */
+export const oauthGrants = pgTable(
+  "oauth_grant",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    scopes: jsonb("scopes").$type<string[]>().notNull(),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { mode: "date" }),
+    revokedAt: timestamp("revoked_at", { mode: "date" }),
+  },
+  (t) => [index("oauth_grant_user_idx").on(t.userId)],
+);
+
+/** Authorization codes: hashed, single use, 60 s. */
+export const oauthCodes = pgTable("oauth_code", {
+  codeHash: text("code_hash").primaryKey(),
+  grantId: text("grant_id")
+    .notNull()
+    .references(() => oauthGrants.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+  usedAt: timestamp("used_at", { mode: "date" }),
+});
+
+/** Access + refresh tokens (hashed). Refresh tokens rotate; reuse revokes the grant. */
+export const oauthTokens = pgTable(
+  "oauth_token",
+  {
+    id: id(),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => oauthGrants.id, { onDelete: "cascade" }),
+    accessHash: text("access_hash").notNull().unique(),
+    refreshHash: text("refresh_hash").notNull().unique(),
+    accessExpiresAt: timestamp("access_expires_at", { mode: "date" }).notNull(),
+    refreshExpiresAt: timestamp("refresh_expires_at", { mode: "date" }).notNull(),
+    /** Set when the refresh token was exchanged (rotation). */
+    rotatedAt: timestamp("rotated_at", { mode: "date" }),
+  },
+  (t) => [index("oauth_token_grant_idx").on(t.grantId)],
+);
