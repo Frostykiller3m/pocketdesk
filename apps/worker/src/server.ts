@@ -43,6 +43,8 @@ const StartBody = z.object({
     .optional(),
   /** An image this worker built for this template (checked again in buildContainerSpec). */
   image: z.string().max(200).optional(),
+  /** Started from a Lab-mode session: downloads/uploads/clipboard off where the template can. */
+  lab: z.boolean().optional(),
 });
 const BuildBody = z.object({
   template: z.string().regex(/^[a-z0-9-]+$/),
@@ -119,6 +121,7 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
           homeKey: body.data.homeKey ? Buffer.from(body.data.homeKey, "base64") : undefined,
           secrets: body.data.secrets,
           image: body.data.image,
+          lab: body.data.lab,
         });
         opts.setup?.forget(params.data.id);
         return reply.code(200).send(result);

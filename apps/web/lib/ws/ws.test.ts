@@ -103,6 +103,8 @@ describe("open, claim and ws-auth", () => {
     expect((await handleOpen(db, env, alice, "../etc")).status).toBe(404);
     expect((await handleOpen(db, env, alice, "alice-off")).status).toBe(409);
     expect((await handleOpen(db, env, undefined, "alice-ws")).status).toBe(401);
+    // A Lab-mode session only opens workspaces that were started in Lab mode.
+    expect((await handleOpen(db, env, alice, "alice-ws", true)).status).toBe(409);
   });
 
   it("blocks requests with no cookie, a cookie for another workspace, or a forged token", async () => {

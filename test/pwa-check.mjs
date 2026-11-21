@@ -1,6 +1,6 @@
 /* eslint-disable no-console -- CLI test script */
 // PWA checks against a running production build (`next start`).
-// Usage: BASE_URL=http://localhost:3000 node test/pwa-check.mjs
+// Usage: BASE_URL=http://localhost:3000 DATABASE_URL=... node test/pwa-check.mjs
 // Checks: installable (Chromium's own installability check), manifest contents, the worker caches
 // only the app shell, /api is never cached, and offline navigations show the offline page.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -31,9 +31,34 @@ for (const s of ["192x192/any", "512x512/any", "192x192/maskable", "512x512/mask
 check("manifest: shortcuts", manifest.shortcuts?.length === 2);
 check("manifest: share target -> /new?repo=", manifest.share_target?.params?.url === "repo");
 
-await page.goto(`${BASE}/offline`);
+// Only signed-in pages register the worker: seed a user + session and open the dashboard.
+const require = createRequire(import.meta.url);
+const { default: postgres } = await import(
+  require.resolve("postgres", { paths: [new URL("../apps/web", import.meta.url).pathname] })
+);
+const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+const uid = `u-pwa-${Date.now()}`;
+const token = `pwa-${Math.random().toString(36).slice(2)}${Date.now()}`;
+await sql`insert into "user" (id, email) values (${uid}, ${`${uid}@example.com`})`;
+await sql`insert into session ("sessionToken", "userId", expires) values (${token}, ${uid}, now() + interval '1 hour')`;
+await ctx.addCookies([
+  {
+    name: "authjs.session-token",
+    value: token,
+    domain: new URL(BASE).hostname,
+    path: "/",
+    httpOnly: true,
+  },
+]);
+await page.goto(`${BASE}/login`);
+check(
+  "signed-out pages don't register a worker",
+  (await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) ===
+    0,
+);
+await page.goto(`${BASE}/dashboard`);
 await page.evaluate(() => navigator.serviceWorker.ready);
-await page.reload();
+await page.goto(`${BASE}/offline`);
 check("worker controls the page", await page.evaluate(() => !!navigator.serviceWorker.controller));
 
 const cdp = await ctx.newCDPSession(page);
@@ -147,6 +172,8 @@ check(
 await ctx.setOffline(false);
 
 await ctx.close();
+await sql`delete from "user" where id = ${uid}`;
+await sql.end();
 rmSync(profile, { recursive: true, force: true });
 console.log(failed ? `${failed} check(s) failed` : "all PWA checks passed");
 process.exit(failed ? 1 : 0);

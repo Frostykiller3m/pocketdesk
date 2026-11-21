@@ -24,7 +24,9 @@ export type AuditAction =
   | "qr.approved"
   | "qr.denied"
   | "qr.claimed"
-  | "qr.claim_refused";
+  | "qr.claim_refused"
+  | "auth.lab_sign_in"
+  | "auth.lab_sign_out";
 
 export async function recordAudit(
   db: Db,

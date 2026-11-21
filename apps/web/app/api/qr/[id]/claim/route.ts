@@ -1,4 +1,4 @@
-import { labCookie } from "@/lib/auth/lab-session";
+import { labCookie, labUiCookie } from "@/lib/auth/lab-session";
 import {
   claimLimiter,
   POLL_COOKIE,
@@ -24,6 +24,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const { sessionToken } = await qrService().claim(params.id, readCookie(req, POLL_COOKIE));
     const headers = new Headers({ "Cache-Control": "no-store" });
     headers.append("Set-Cookie", labCookie(sessionToken, secureCookies()));
+    headers.append("Set-Cookie", labUiCookie(secureCookies()));
     headers.append("Set-Cookie", pollCookie("", 0));
     return Response.json({ ok: true, redirect: "/dashboard" }, { headers });
   } catch (err) {

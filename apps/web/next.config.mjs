@@ -15,6 +15,12 @@ const nextConfig = {
           { key: "Service-Worker-Allowed", value: "/" },
         ],
       },
+      // Lab mode: nothing from this site may be stored by the browser's HTTP cache.
+      ...["__Host-pd-lab", "pd-lab"].map((key) => ({
+        source: "/:path*",
+        has: [{ type: "cookie", key }],
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      })),
       {
         source: "/:path*",
         headers: [

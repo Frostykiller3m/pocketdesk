@@ -163,6 +163,18 @@ longer than `MAX_RUNTIME_HOURS` (8).
   extended, sent as its own session-only cookie (`__Host-pd-lab`) because Auth.js re-sets its
   cookie with an expiry. `lib/auth/index.ts#auth()` = Auth.js session, else Lab session
   (`session.lab`). Codes expire in 5 min. Every step is audited. `test/e2e-qr.mjs` (browsers).
+- **Lab mode** (M4-T4): on for QR sign-ins, or tick "Shared computer" on the login form (the
+  Auth.js session is swapped for a Lab one by `/api/lab/convert`, gated by `pd-lab-want`). Lab
+  sessions: session-only HttpOnly cookie, `Cache-Control: no-store` (next.config `has` cookie),
+  a non-auth `pd-lab-ui` hint cookie that sets `<html data-lab>` so the client skips IndexedDB,
+  push, the service worker and the install prompt. The worker is registered only from signed-in
+  pages. Workspaces started from a Lab session get `labMode` (template `labArgs`, e.g.
+  code-server `--disable-file-downloads --disable-file-uploads`, plus `PD_LAB=1`); a Lab session
+  only opens Lab-mode workspaces and modes never mix on a running one. Sign-out
+  (`POST /api/logout`): deletes that session (the phone stays signed in), stops Lab workspaces
+  in the background, sends `Clear-Site-Data`, and the page also clears the clipboard, Cache
+  Storage, IndexedDB, local/session storage and service workers. Checked in `test/e2e-qr.mjs`.
+  code-server can't block the browser clipboard itself; clearing it at sign-out is the mitigation.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

@@ -136,6 +136,8 @@ export const workspaces = pgTable(
     tourWrapped: text("tour_wrapped"),
     /** When the "auto-stop in 5 min" push went out (sent again only after new activity). */
     stopWarnedAt: timestamp("stop_warned_at", { mode: "date" }),
+    /** Started from a Lab-mode session (downloads/uploads off); only Lab sessions open it. */
+    labMode: boolean("lab_mode").notNull().default(false),
   },
   (t) => [index("workspace_owner_idx").on(t.ownerId), index("workspace_status_idx").on(t.status)],
 );

@@ -31,19 +31,27 @@ export async function handleOpen(
   env: WsEnv,
   userId: string | undefined,
   workspaceId: string,
+  lab = false,
 ): Promise<Response> {
   if (!userId) return new Response("Sign in first", { status: 401, headers: noStore });
   if (!WorkspaceId.safeParse(workspaceId).success) {
     return new Response("Not found", { status: 404, headers: noStore });
   }
   const [ws] = await db
-    .select({ status: workspaces.status })
+    .select({ status: workspaces.status, labMode: workspaces.labMode })
     .from(workspaces)
     .where(and(eq(workspaces.id, workspaceId), eq(workspaces.ownerId, userId)))
     .limit(1);
   if (!ws) return new Response("Not found", { status: 404, headers: noStore });
   if (ws.status !== "running") {
     return new Response("Workspace is not running", { status: 409, headers: noStore });
+  }
+  // A shared computer only opens workspaces started in Lab mode (downloads/uploads off).
+  if (lab && !ws.labMode) {
+    return new Response("Stop this workspace, then start it here for Lab mode.", {
+      status: 409,
+      headers: noStore,
+    });
   }
   const token = signWsToken({ workspaceId, userId, port: UI_PORT }, env.secret);
   const url = new URL("/pd-claim", env.workspaceUrl);

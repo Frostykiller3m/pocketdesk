@@ -10,5 +10,5 @@ export async function GET(
   { params }: { params: { id: string } },
 ): Promise<Response> {
   const session = await auth();
-  return handleOpen(getDb(), wsEnv(), session?.user?.id, params.id);
+  return handleOpen(getDb(), wsEnv(), session?.user?.id, params.id, session?.lab === true);
 }

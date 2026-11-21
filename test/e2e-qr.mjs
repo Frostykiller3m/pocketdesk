@@ -79,6 +79,63 @@ try {
     !(await labPage.content()).includes("Scan to sign in on another computer"),
   );
 
+  // Lab mode on the lab computer.
+  check("lab UI flag set on <html>", (await labPage.getAttribute("html", "data-lab")) === "1");
+  const pushRes = await labPage.evaluate(
+    async () =>
+      (
+        await fetch("/api/push", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ subscription: {}, personal: true }),
+        })
+      ).status,
+  );
+  check("push subscribe refused in Lab mode", pushRes === 400 || pushRes === 409, String(pushRes));
+  check(
+    "no service worker in Lab mode",
+    (await labPage.evaluate(
+      async () => (await navigator.serviceWorker.getRegistrations()).length,
+    )) === 0,
+  );
+
+  // Pretend something got stored, then sign out and check the browser is clean.
+  await labPage.evaluate(async () => {
+    await (await caches.open("leftover")).put("/leftover", new Response("x"));
+    await new Promise((resolve) => {
+      const r = indexedDB.open("leftover-db", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("s");
+      r.onsuccess = () => {
+        r.result.close();
+        resolve();
+      };
+    });
+    localStorage.setItem("k", "v");
+  });
+  await labPage.click("button:has-text('Sign out and wipe this browser')");
+  await labPage.waitForURL(`${BASE}/login?bye=1`, { timeout: 10_000 });
+  const left = await labPage.evaluate(async () => ({
+    caches: await caches.keys(),
+    dbs: (await indexedDB.databases()).map((d) => d.name),
+    sw: (await navigator.serviceWorker.getRegistrations()).length,
+    ls: localStorage.length,
+  }));
+  check("logout: Cache Storage empty", left.caches.length === 0, JSON.stringify(left.caches));
+  check("logout: IndexedDB empty", left.dbs.length === 0, JSON.stringify(left.dbs));
+  check("logout: no service worker", left.sw === 0);
+  check("logout: localStorage empty", left.ls === 0);
+  check(
+    "logout: no cookies left",
+    (await lab.cookies()).length === 0,
+    JSON.stringify(await lab.cookies()),
+  );
+  const [gone] =
+    await sql`select count(*)::int as n from session where "sessionToken" = ${labCookie?.value ?? ""}`;
+  check("logout: server session revoked", gone.n === 0);
+  const [phoneStill] =
+    await sql`select count(*)::int as n from session where "sessionToken" = ${phoneToken}`;
+  check("logout: the phone stays signed in", phoneStill.n === 1);
+
   // Second round: deny.
   const lab2 = await browser.newContext();
   const p2 = await lab2.newPage();

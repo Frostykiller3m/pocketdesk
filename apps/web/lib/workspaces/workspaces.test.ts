@@ -236,3 +236,19 @@ describe("API guard", () => {
     quiet.mockRestore();
   });
 });
+
+describe("Lab mode starts", () => {
+  it("passes lab to the worker and won't mix modes on a running workspace", async () => {
+    const w = await svc.create(alice, { name: "Lab", template: "python-ds" });
+    const started = await svc.start(alice, w.id, { lab: true });
+    expect(started.labMode).toBe(true);
+    expect(worker.bodies.at(-1)?.lab).toBe(true);
+    await expect(svc.start(alice, w.id)).rejects.toThrow(/Lab mode/);
+    await expect(svc.start(alice, w.id, { lab: true })).resolves.toBeTruthy();
+    await svc.stop(alice, w.id);
+    const again = await svc.start(alice, w.id);
+    expect(again.labMode).toBe(false);
+    expect(worker.bodies.at(-1)?.lab).toBeUndefined();
+    await expect(svc.start(alice, w.id, { lab: true })).rejects.toThrow(/personal device/);
+  });
+});

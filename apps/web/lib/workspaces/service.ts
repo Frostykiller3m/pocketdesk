@@ -46,6 +46,7 @@ export function toView(w: WorkspaceRow) {
     createdAt: w.createdAt.toISOString(),
     startedAt: w.startedAt?.toISOString() ?? null,
     lastUsedAt: w.lastUsedAt?.toISOString() ?? null,
+    labMode: w.labMode,
     lastError: w.lastError,
     repoUrl: w.repoUrl,
     hasConfig: w.config !== null,
@@ -156,13 +157,22 @@ export class WorkspaceService {
     return row!;
   }
 
-  async start(userId: string, id: string): Promise<WorkspaceRow> {
+  async start(userId: string, id: string, opts: { lab?: boolean } = {}): Promise<WorkspaceRow> {
     const w = await this.owned(userId, id);
+    const lab = opts.lab ?? false;
+    if ((w.status === "running" || w.status === "starting") && w.labMode !== lab) {
+      throw new ServiceError(
+        "conflict",
+        lab
+          ? "It's running from a personal device. Stop it, then start it here for Lab mode."
+          : "It's running in Lab mode on a shared computer. Stop it, then start it again here.",
+      );
+    }
     if (w.status === "running" || w.status === "starting") return w;
     if (w.status === "stopping" || w.status === "burning") {
       throw new ServiceError("conflict", "Workspace is busy, try again in a moment");
     }
-    await this.setStatus(id, { status: "starting", lastError: null });
+    await this.setStatus(id, { status: "starting", lastError: null, labMode: lab });
     let key: Buffer | undefined;
     try {
       key = this.homeKeyFor ? await this.homeKeyFor(userId) : undefined;
@@ -193,6 +203,7 @@ export class WorkspaceService {
         ...(key ? { homeKey: key.toString("base64") } : {}),
         ...(Object.keys(secrets).length ? { secrets } : {}),
         ...(image ? { image } : {}),
+        ...(lab ? { lab: true } : {}),
       });
     } catch (err) {
       if (err instanceof ServiceError) throw err;

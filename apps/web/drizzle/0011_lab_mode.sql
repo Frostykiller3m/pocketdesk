@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "lab_mode" boolean DEFAULT false NOT NULL;
