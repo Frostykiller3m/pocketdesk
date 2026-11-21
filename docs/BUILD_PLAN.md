@@ -23,7 +23,7 @@ Goal: paste a GitHub URL and get a working environment; come back later and get 
 AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the server's
 `ANTHROPIC_API_KEY`; if neither, the features turn off cleanly (UI says so).
 
-- [ ] **M3-T1 · Repo reader**
+- [x] **M3-T1 · Repo reader**
       Done when: given a public repo URL, returns README, manifests, Dockerfile and devcontainer
       files (capped at 60 KB, skipped files listed); tests on 3 fixture repos with a mocked API.
 
