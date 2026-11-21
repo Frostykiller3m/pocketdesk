@@ -1,0 +1,6 @@
+# Keep LF everywhere: shell scripts with CRLF break ("bad interpreter: /bin/bash^M"),
+# and Windows checkouts would otherwise convert them.
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+*.jpg binary

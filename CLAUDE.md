@@ -5,8 +5,9 @@ lab PC), work in VS Code (code-server) or a Linux desktop (KasmVNC) running in a
 log out, and leave nothing behind. Claude proposes environment configs from a GitHub repo and writes
 session recaps. Users can bring their own AI through a remote MCP server.
 
-The full plan (requirements, threat model, milestones, task prompts) lives in the
-"Nomad — Product & Engineering Plan" doc. Product name is now **Pocketdesk**.
+**Plan:** `docs/BUILD_PLAN.md` (remaining tasks M3–M8 with "Done when" checks and prompts).
+**Handoff notes:** `docs/HANDOFF.md` (status, what to verify first, Windows/WSL2 setup).
+**Run a task:** `/task M3-T1` (see `.claude/commands/task.md`). Former codename: Nomad.
 
 ## Architecture
 
