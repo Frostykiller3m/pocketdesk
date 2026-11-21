@@ -243,6 +243,14 @@ longer than `MAX_RUNTIME_HOURS` (8).
   `GET /v1/warm` reports it. Per-user pre-created containers aren't possible (home mount and
   network are fixed at create time). Low bandwidth: the desktop runs KasmVNC with dynamic quality
   (4–8), 24 fps and a 1080p cap. M6-T5 (Rust worker) is deferred.
+- **Journey E2E** (M7-T1): `test/e2e-journey.sh` + `test/journey.mjs` (Playwright): QR sign-in
+  on a "lab PC" → new workspace from a GitHub repo → start (image build + setup) → open through
+  Caddy → About tour → stop → recap → burn → Lab sign-out, headless and headed (`HEADED=1`,
+  `SLOWMO`; CI uses Xvfb). Real web + worker + Docker + Caddy; GitHub and Anthropic are local
+  fakes (`test/fakes/server.mjs`, via `GITHUB_API_URL` / `ANTHROPIC_BASE_URL`). Screenshots of
+  each step go to `test-results/journey/` (also usable for the demo). Chrome reports
+  `ERR_NETWORK_CHANGED` when Docker adds/removes a bridge on the same machine mid-request; the
+  dashboard treats lost responses as "refresh and show the real state", not an error.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

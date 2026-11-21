@@ -125,7 +125,9 @@ export function Dashboard() {
     try {
       await fn();
     } catch (e) {
-      setError((e as Error).message);
+      // A network blip (or Chrome's ERR_NETWORK_CHANGED when Docker adds a bridge on this same
+      // machine) loses the response, not the action: the refresh below shows the real state.
+      if (!(e instanceof TypeError)) setError((e as Error).message);
     } finally {
       setPending(({ [id]: _, ...rest }) => rest);
       await refresh().catch(() => undefined);

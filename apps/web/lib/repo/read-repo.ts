@@ -89,7 +89,8 @@ export async function readRepo(
 ): Promise<RepoSnapshot> {
   const { owner, repo, ref: wantedRef } = parseRepoUrl(input);
   const doFetch = opts.fetch ?? fetch;
-  const api = opts.api ?? "https://api.github.com";
+  // GITHUB_API_URL: GitHub Enterprise, or a local fake in end-to-end tests.
+  const api = opts.api ?? process.env.GITHUB_API_URL ?? "https://api.github.com";
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
