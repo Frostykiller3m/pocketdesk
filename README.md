@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M1 — first workspace end to end** nearly done (T1–T4). Next: M1-T5 (isolation baseline: block host and metadata access).
+> Status: **M1 — first workspace end to end** done. Next: M2 (encrypted storage and secure wipe).
 
 ## Quick start (dev)
 
@@ -32,6 +32,17 @@ Open <https://pocketdesk.localhost> (workspaces are served from <https://ws.pock
 
 Without Docker (quick UI work): `pnpm --filter @pocketdesk/core build && pnpm dev:local`
 → web on :3000, worker on :4000 (set `WORKER_TOKEN` in your shell).
+
+## Workspace firewall (Linux hosts)
+
+Run once per boot (and after Docker restarts) so workspaces can't reach your machine, your LAN or
+cloud metadata:
+
+```bash
+sudo infra/iptables-workspaces.sh apply     # status | remove
+```
+
+Docker Desktop (Windows/macOS) can't use this; that's fine for local development, not for hosting.
 
 ## Worker API (internal, needs `Authorization: Bearer $WORKER_TOKEN`)
 

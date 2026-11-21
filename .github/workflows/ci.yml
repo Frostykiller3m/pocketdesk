@@ -70,10 +70,14 @@ jobs:
           curl -sSL -o caddy.tgz https://github.com/caddyserver/caddy/releases/download/v2.10.2/caddy_2.10.2_linux_amd64.tar.gz
           tar xzf caddy.tgz caddy && sudo mv caddy /usr/local/bin/
       - run: apps/worker/test/build-itest-image.sh pocketdesk-itest/web:latest "$(command -v node)"
+      - name: Workspace firewall (isolation proof, then keep it on for the other e2e tests)
+        run: |
+          pnpm --filter @pocketdesk/worker build
+          CHECK_EGRESS=1 test/e2e-isolation.sh
+          sudo infra/iptables-workspaces.sh apply
       - run: test/e2e-routing.sh
         env:
           DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
-      - run: pnpm --filter @pocketdesk/worker build
       - run: test/e2e-lifecycle.sh
         env:
           DATABASE_URL: postgresql://pocketdesk:pocketdesk@127.0.0.1:5432/pocketdesk
