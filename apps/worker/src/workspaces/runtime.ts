@@ -47,7 +47,9 @@ export class DockerRuntime implements ContainerRuntime {
       await this.docker.createNetwork({
         Name: name,
         Driver: "bridge",
-        // One workspace per network; only the Caddy edge joins it. Host/metadata blocking: M1-T5.
+        // One workspace per network; only the Caddy edge joins it. The "pdw" bridge name is what
+        // the host firewall matches to block host, metadata and private-network access.
+        Options: { "com.docker.network.bridge.name": names.bridge(workspaceId) },
         Labels: { [LABELS.managed]: "true", [LABELS.workspace]: workspaceId },
       });
     }

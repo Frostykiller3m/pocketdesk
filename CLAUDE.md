@@ -66,6 +66,14 @@ longer than `MAX_RUNTIME_HOURS` (8).
   (`DOCKER_TESTS=1 pnpm test`). Names: container `pd-ws-<id>`, network `pd-net-<id>`,
   home volume `pd-home-<ownerId>` (kept on stop; LUKS-encrypted from M2).
 
+- **Host firewall** (`infra/iptables-workspaces.sh`, Linux hosts): every workspace network's
+  bridge is named `pdw<hash>` (`names.bridge`), so `-i pdw+` matches all workspace traffic.
+  Workspaces can't open connections to the host, 169.254.0.0/16 (metadata), private/CGNAT ranges
+  (LAN, other containers) or multicast; replies and same-bridge traffic (Caddy edge ↔ workspace)
+  are allowed; public internet is allowed. Proven by `test/e2e-isolation.sh` (positive control
+  without rules, blocked with rules). Re-apply after Docker restarts. Not available on Docker
+  Desktop (Windows/macOS) — dev there runs without it.
+
 ## Rules (do not break these)
 
 1. Workspaces never get the Docker socket, `--privileged`, or host networking.
@@ -77,6 +85,7 @@ longer than `MAX_RUNTIME_HOURS` (8).
 6. The worker API requires the `WORKER_TOKEN` bearer token and binds to the internal network only.
 7. Service workers cache the app shell only; never API responses, workspace pages or anything
    with cookies.
+8. Workspace networks must keep the `pdw` bridge prefix, or the host firewall stops applying.
 
 ## Commands
 
@@ -89,6 +98,8 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build   # what CI runs
 DOCKER_TESTS=1 pnpm test   # also run real-Docker integration tests
 CADDY=caddy DATABASE_URL=... test/e2e-routing.sh     # real Caddy routing/auth end to end
 CADDY=caddy DATABASE_URL=... test/e2e-lifecycle.sh   # dashboard API -> worker -> Docker, idle stop
+test/e2e-isolation.sh                                # firewall proof (sudo, Linux)
+sudo infra/iptables-workspaces.sh apply|remove|status
 ```
 
 ## How we work

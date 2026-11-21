@@ -82,6 +82,14 @@ describe("buildContainerSpec options", () => {
     expect(Object.keys(buildContainerSpec(req).ExposedPorts)).toEqual(["8080/tcp", "8888/tcp"]);
   });
 
+  it("gives every workspace bridge a firewall-matchable name within Linux's 15-char limit", () => {
+    const a = names.bridge("my-app");
+    expect(a).toMatch(/^pdw[0-9a-f]{12}$/);
+    expect(a.length).toBeLessThanOrEqual(15);
+    expect(names.bridge("my-app")).toBe(a);
+    expect(names.bridge("my-app-2")).not.toBe(a);
+  });
+
   it("strips unsafe characters from volume names", () => {
     expect(names.homeVolume("a/b:c d")).toBe("pd-home-abcd");
   });

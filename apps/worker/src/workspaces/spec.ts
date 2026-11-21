@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ResourceLimits, TemplateManifest } from "@pocketdesk/core";
 
 /** Everything the worker needs to know to run one workspace. */
@@ -21,6 +22,13 @@ export interface RuntimeOptions {
 export const names = {
   container: (workspaceId: string) => `pd-ws-${workspaceId}`,
   network: (workspaceId: string) => `pd-net-${workspaceId}`,
+  /**
+   * Linux bridge interface for the workspace network. Every workspace bridge starts with "pdw" so
+   * the host firewall (infra/iptables-workspaces.sh) can match them all with `-i pdw+`.
+   * Interface names are max 15 chars: "pdw" + 12 hex.
+   */
+  bridge: (workspaceId: string) =>
+    `pdw${createHash("sha256").update(workspaceId).digest("hex").slice(0, 12)}`,
   homeVolume: (ownerId: string) => `pd-home-${ownerId.replace(/[^a-zA-Z0-9_.-]/g, "")}`,
   image: (template: string, opts: RuntimeOptions = {}) =>
     `${opts.imagePrefix ?? "pocketdesk"}/${template}:${opts.imageTag ?? "latest"}`,

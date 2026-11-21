@@ -82,6 +82,8 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
     expect(info.HostConfig.NetworkMode).toBe(names.network(WS));
     expect(Object.keys(info.NetworkSettings.Networks)).toEqual([names.network(WS)]);
     expect(info.Mounts.map((m) => m.Destination)).toEqual(["/home/pocketdesk"]);
+    const net = await docker.getNetwork(names.network(WS)).inspect();
+    expect(net.Options["com.docker.network.bridge.name"]).toBe(names.bridge(WS));
     expect(info.Mounts.some((m) => String(m.Source).includes("docker.sock"))).toBe(false);
   });
 
