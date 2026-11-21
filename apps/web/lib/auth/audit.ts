@@ -19,7 +19,12 @@ export type AuditAction =
   | "home.burn_failed"
   | "vault.secret_set"
   | "vault.secret_deleted"
-  | "repo.proposed";
+  | "repo.proposed"
+  | "qr.requested"
+  | "qr.approved"
+  | "qr.denied"
+  | "qr.claimed"
+  | "qr.claim_refused";
 
 export async function recordAudit(
   db: Db,

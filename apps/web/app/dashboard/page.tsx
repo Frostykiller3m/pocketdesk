@@ -24,7 +24,12 @@ export default async function DashboardPage() {
         </form>
       </header>
       <p className="text-sm text-zinc-600">
-        Signed in as {session.user.email ?? session.user.name}.
+        Signed in as {session.user.email ?? session.user.name}.{" "}
+        {!session.lab && (
+          <a href="/qr/scan" className="underline">
+            Scan to sign in on another computer
+          </a>
+        )}
       </p>
       <Dashboard />
     </main>

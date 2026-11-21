@@ -71,6 +71,13 @@
       "when": 1795276515985,
       "tag": "0009_web_push",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795277068798,
+      "tag": "0010_qr_login",
+      "breakpoints": true
     }
   ]
 }

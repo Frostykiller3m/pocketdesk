@@ -109,7 +109,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
   5 min"; builds and recaps send theirs. Per-type toggles.
   ```
 
-- [ ] **M4-T3 · QR login**
+- [x] **M4-T3 · QR login**
       Done when: a lab PC shows a QR; approving on the phone signs the lab PC in within 3 s; the
       code expires in 5 min and works once.
 

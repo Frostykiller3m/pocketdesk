@@ -65,6 +65,8 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     expires: timestamp("expires", { mode: "date" }).notNull(),
+    /** Lab-mode session (QR login on a shared computer): session-only cookie, never extended. */
+    lab: boolean("lab").notNull().default(false),
   },
   (t) => [index("session_user_idx").on(t.userId)],
 );
@@ -213,4 +215,27 @@ export const pushSubscriptions = pgTable(
     createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
   },
   (t) => [index("push_user_idx").on(t.userId)],
+);
+
+/**
+ * QR sign-in requests. The QR carries a random request id (only its hash is stored); the lab
+ * computer also holds a separate poll secret in a cookie, so seeing the QR is not enough to
+ * receive the session.
+ */
+export const qrLogins = pgTable(
+  "qr_login",
+  {
+    idHash: text("id_hash").primaryKey(),
+    code: text("code").notNull().unique(),
+    pollSecretHash: text("poll_secret_hash").notNull(),
+    device: jsonb("device").$type<{ browser: string; os: string; ip: string | null }>().notNull(),
+    status: text("status", { enum: ["pending", "approved", "denied", "consumed"] })
+      .notNull()
+      .default("pending"),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+    decidedAt: timestamp("decided_at", { mode: "date" }),
+  },
+  (t) => [index("qr_expires_idx").on(t.expiresAt)],
 );
