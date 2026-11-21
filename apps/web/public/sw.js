@@ -82,3 +82,41 @@ self.addEventListener("message", (event) => {
     );
   }
 });
+
+// ---- Web Push (personal devices only; the payload never carries secrets) ----
+self.addEventListener("push", (event) => {
+  let msg = { title: "Pocketdesk", body: "", url: "/dashboard", tag: "pocketdesk" };
+  try {
+    msg = { ...msg, ...event.data.json() };
+  } catch {
+    /* keep the default */
+  }
+  event.waitUntil(
+    self.registration.showNotification(msg.title, {
+      body: msg.body,
+      tag: msg.tag,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/maskable-192.png",
+      data: { url: msg.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const raw = (event.notification.data && event.notification.data.url) || "/dashboard";
+  // Only ever open our own pages.
+  const url = new URL(raw, self.location.origin);
+  const target = url.origin === self.location.origin ? url.href : "/dashboard";
+  event.waitUntil(
+    (async () => {
+      for (const c of await self.clients.matchAll({ type: "window" })) {
+        if (new URL(c.url).origin === self.location.origin && "focus" in c) {
+          await c.navigate(target).catch(() => undefined);
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow(target);
+    })(),
+  );
+});

@@ -64,6 +64,13 @@
       "when": 1795275924535,
       "tag": "0008_repo_tour",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795276515985,
+      "tag": "0009_web_push",
+      "breakpoints": true
     }
   ]
 }

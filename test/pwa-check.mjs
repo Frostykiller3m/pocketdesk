@@ -1,8 +1,12 @@
+/* eslint-disable no-console -- CLI test script */
 // PWA checks against a running production build (`next start`).
 // Usage: BASE_URL=http://localhost:3000 node test/pwa-check.mjs
 // Checks: installable (Chromium's own installability check), manifest contents, the worker caches
 // only the app shell, /api is never cached, and offline navigations show the offline page.
+import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -13,8 +17,10 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
 };
 
-const browser = await chromium.launch();
-const ctx = await browser.newContext();
+// Full Chromium in new-headless mode: the headless shell always denies notifications.
+// A persistent profile, because Chromium won't call an incognito context installable.
+const profile = mkdtempSync(join(tmpdir(), "pd-pwa-"));
+const ctx = await chromium.launchPersistentContext(profile, { channel: "chromium" });
 const page = await ctx.newPage();
 
 const manifest = await (await fetch(`${BASE}/manifest.webmanifest`)).json();
@@ -61,14 +67,86 @@ check(
   !keys.some((k) => k.startsWith("/api") || k === "/login" || k === "/dashboard"),
 );
 
+// Offline snapshot: what the dashboard saves to IndexedDB is shown by the offline page.
+await page.goto(`${BASE}/offline`);
+await page.evaluate(
+  () =>
+    new Promise((resolve, reject) => {
+      const req = indexedDB.open("pocketdesk", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("snapshot");
+      req.onsuccess = () => {
+        const tx = req.result.transaction("snapshot", "readwrite");
+        tx.objectStore("snapshot").put(
+          {
+            workspaces: [
+              {
+                id: "w1",
+                name: "stats-hw",
+                template: "python-ds",
+                status: "running",
+                lastUsedAt: null,
+              },
+            ],
+            recaps: [
+              {
+                workspaceName: "stats-hw",
+                createdAt: new Date().toISOString(),
+                summary: "Fixed the regression plot.",
+                nextSteps: ["Push the branch"],
+              },
+            ],
+            savedAt: new Date().toISOString(),
+          },
+          "v1",
+        );
+        tx.oncomplete = () => {
+          req.result.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    }),
+);
+
+// Push: deliver a push to the worker and check it shows a notification.
+await ctx.grantPermissions(["notifications"], { origin: BASE });
+const { registrations } = await new Promise((resolve) => {
+  cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => e.registrations.length && resolve(e));
+  void cdp.send("ServiceWorker.enable");
+});
+await cdp.send("ServiceWorker.deliverPushMessage", {
+  origin: new URL(BASE).origin,
+  registrationId: registrations[0].registrationId,
+  data: JSON.stringify({
+    title: "stats-hw is ready",
+    body: "Setup finished.",
+    url: "/dashboard",
+    tag: "build-w1",
+  }),
+});
+await page.waitForTimeout(500);
+const shown = await page.evaluate(async () =>
+  (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title),
+);
+check("push shows a notification", shown.includes("stats-hw is ready"), JSON.stringify(shown));
+
 await ctx.setOffline(true);
 await page.goto(`${BASE}/dashboard`).catch(() => undefined);
 check(
   "offline navigation shows the offline page",
   (await page.textContent("h1").catch(() => "")) === "You're offline",
 );
+await page
+  .waitForSelector("text=Fixed the regression plot.", { timeout: 5000 })
+  .catch(() => undefined);
+const body = (await page.textContent("body")) ?? "";
+check(
+  "offline page shows cached recaps and workspaces",
+  body.includes("Fixed the regression plot.") && body.includes("python-ds"),
+);
 await ctx.setOffline(false);
 
-await browser.close();
+await ctx.close();
+rmSync(profile, { recursive: true, force: true });
 console.log(failed ? `${failed} check(s) failed` : "all PWA checks passed");
 process.exit(failed ? 1 : 0);

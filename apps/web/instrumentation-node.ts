@@ -2,8 +2,9 @@
 export async function startReaper() {
   if (process.env.REAPER === "0") return;
   const { getDb } = await import("./lib/db/client");
-  const { reap, DEFAULT_LIMITS } = await import("./lib/workspaces/reaper");
-  const { workspaceService } = await import("./lib/workspaces/env");
+  const { reap, warnBeforeStop, pollSetups, DEFAULT_LIMITS } =
+    await import("./lib/workspaces/reaper");
+  const { workspaceService, pushService } = await import("./lib/workspaces/env");
   const limits = {
     idleMs: Number(process.env.IDLE_MINUTES ?? 30) * 60_000 || DEFAULT_LIMITS.idleMs,
     maxRuntimeMs:
@@ -15,6 +16,8 @@ export async function startReaper() {
     if (running || !process.env.DATABASE_URL) return;
     running = true;
     try {
+      await pollSetups(getDb(), workspaceService());
+      await warnBeforeStop(getDb(), pushService(), new Date(), limits);
       const stopped = await reap(getDb(), workspaceService(), new Date(), limits);
       for (const s of stopped) console.warn(`[pocketdesk] stopped ${s.id} (${s.reason})`);
     } catch (err) {

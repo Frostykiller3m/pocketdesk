@@ -68,6 +68,9 @@ export function makeWorkspaceId(name: string, rand = () => randomBytes(3).toStri
 }
 
 export class WorkspaceService {
+  /** Called once when a repo workspace's setup finishes (push notification). */
+  onSetupFinished?: (w: WorkspaceRow, state: "done" | "failed") => unknown;
+
   constructor(
     private readonly db: Db,
     private readonly worker: WorkerApi,
@@ -281,6 +284,7 @@ export class WorkspaceService {
     const lines = await this.mask(userId, live.lines.slice(-200));
     if (live.state === "done" || live.state === "failed") {
       await this.setStatus(id, { setupStatus: live.state, setupLog: lines.join("\n") });
+      await Promise.resolve(this.onSetupFinished?.(w, live.state)).catch(() => undefined);
       return { status: live.state, lines };
     }
     return { status: "running", lines };

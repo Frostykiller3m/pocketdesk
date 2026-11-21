@@ -145,6 +145,14 @@ longer than `MAX_RUNTIME_HOURS` (8).
   navigations are network-only with `/offline` as the fallback; `/api/*` and everything else is
   never touched. Registered only in production and never on Lab-mode sessions. Checked by
   `test/pwa-check.mjs` (Playwright, CI e2e job). Bump `VERSION` in sw.js when the policy changes.
+- **Offline + push** (M4-T2): the dashboard saves the workspace list and recap summaries (never
+  secrets) to IndexedDB (`lib/offline/snapshot.ts`, not in Lab mode); `/offline` shows them.
+  Web Push uses VAPID via `web-push` (`lib/push`, off when `VAPID_*` is unset). Devices
+  subscribe only after "this is my own device"; `push_subscription` rows die with the user;
+  404/410 from the push service deletes the row. Per-type prefs in `user.push_prefs`. Senders:
+  `pollSetups` + `WorkspaceService.onSetupFinished` (build), `warnBeforeStop` (5 min before the
+  idle/max-runtime stop, once per deadline via `workspace.stop_warned_at`), recap ready. The SW
+  only opens same-origin URLs from a notification click.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { saveSnapshot } from "@/lib/offline/snapshot";
 
 interface RecapView {
   workspaceId: string;
@@ -21,7 +22,18 @@ export function Recaps() {
       fetch("/api/recaps", { cache: "no-store" }),
       fetch("/api/settings", { cache: "no-store" }),
     ]);
-    if (r.ok) setItems(((await r.json()) as { recaps: RecapView[] }).recaps);
+    if (r.ok) {
+      const list = ((await r.json()) as { recaps: RecapView[] }).recaps;
+      setItems(list);
+      void saveSnapshot({
+        recaps: list.map(({ workspaceName, createdAt, summary, nextSteps }) => ({
+          workspaceName,
+          createdAt,
+          summary,
+          nextSteps,
+        })),
+      });
+    }
     if (s.ok) setEnabled(((await s.json()) as { recapEnabled: boolean }).recapEnabled);
   };
   useEffect(() => {

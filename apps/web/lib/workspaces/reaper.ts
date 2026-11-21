@@ -1,4 +1,5 @@
 import { and, eq, isNotNull, lt, or } from "drizzle-orm";
+import type { PushService } from "../push/push";
 import type { Db } from "../db/client";
 import { workspaces } from "../db/schema";
 import type { WorkspaceService } from "./service";
@@ -52,6 +53,57 @@ export async function reap(
     }
   }
   return stopped;
+}
+
+/**
+ * Push "auto-stop in 5 min" for running workspaces about to hit a limit. Sent once, and again
+ * only after new activity (or a new start) moves the deadline.
+ */
+export async function warnBeforeStop(
+  db: Db,
+  push: PushService,
+  now: Date,
+  limits: ReaperLimits = DEFAULT_LIMITS,
+  leadMs = 5 * 60_000,
+): Promise<string[]> {
+  const idleSoon = new Date(now.getTime() - limits.idleMs + leadMs);
+  const maxSoon = new Date(now.getTime() - limits.maxRuntimeMs + leadMs);
+  const due = await db
+    .select()
+    .from(workspaces)
+    .where(
+      and(
+        eq(workspaces.status, "running"),
+        or(
+          and(isNotNull(workspaces.startedAt), lt(workspaces.startedAt, maxSoon)),
+          and(isNotNull(workspaces.lastUsedAt), lt(workspaces.lastUsedAt, idleSoon)),
+        ),
+      ),
+    );
+  const warned: string[] = [];
+  for (const w of due) {
+    const lastEvent = Math.max(w.lastUsedAt?.getTime() ?? 0, w.startedAt?.getTime() ?? 0);
+    if (w.stopWarnedAt && w.stopWarnedAt.getTime() >= lastEvent) continue;
+    await db.update(workspaces).set({ stopWarnedAt: now }).where(eq(workspaces.id, w.id));
+    await push.notify(w.ownerId, "autostop", {
+      title: `${w.name} stops in 5 minutes`,
+      body: "Open it to keep it running. Your files stay in your encrypted home.",
+      url: "/dashboard",
+      tag: `autostop-${w.id}`,
+    });
+    warned.push(w.id);
+  }
+  return warned;
+}
+
+/** Finish setups nobody is watching, so their "build finished" push still goes out. */
+export async function pollSetups(db: Db, service: WorkspaceService): Promise<number> {
+  const running = await db
+    .select({ id: workspaces.id, ownerId: workspaces.ownerId })
+    .from(workspaces)
+    .where(and(eq(workspaces.status, "running"), eq(workspaces.setupStatus, "running")));
+  for (const w of running) await service.setup(w.ownerId, w.id).catch(() => undefined);
+  return running.length;
 }
 
 /** Records activity for the idle timer, writing at most once per `everyMs` per workspace. */
