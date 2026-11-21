@@ -55,6 +55,12 @@ export type BurnReport = z.infer<typeof BurnReport>;
 export interface WorkerApi {
   templates(): Promise<TemplateInfo[]>;
   start(workspaceId: string, body: StartBody): Promise<StartResult>;
+  /** Confined file operations inside a running workspace (MCP tools). */
+  files<O extends keyof FilesOps>(
+    workspaceId: string,
+    op: O,
+    body: FilesOps[O]["in"],
+  ): Promise<FilesOps[O]["out"]>;
   stop(workspaceId: string): Promise<void>;
   status(workspaceId: string): Promise<RuntimeState>;
   burnHome(ownerId: string, fullPasses: number): Promise<BurnReport>;
@@ -83,6 +89,45 @@ export class BuildFailed extends Error {
   constructor(readonly log: string[]) {
     super("image build failed");
   }
+}
+
+export interface FilesOps {
+  read: {
+    in: { ownerId: string; path: string; maxBytes?: number };
+    out: {
+      path: string;
+      size: number;
+      truncated: boolean;
+      binary: boolean;
+      content: string | null;
+    };
+  };
+  list: {
+    in: { ownerId: string; path: string; limit?: number };
+    out: {
+      path: string;
+      entries: {
+        name: string;
+        type: "file" | "dir" | "link" | "other";
+        size: number;
+        modified: string;
+      }[];
+      truncated: boolean;
+    };
+  };
+  search: {
+    in: { ownerId: string; path: string; query: string; glob?: string; limit?: number };
+    out: {
+      query: string;
+      path: string;
+      matches: { file: string; line: number; text: string }[];
+      truncated: boolean;
+    };
+  };
+  write: {
+    in: { ownerId: string; path: string; contentBase64: string };
+    out: { path: string; bytes: number };
+  };
 }
 
 export class WorkerError extends Error {
@@ -125,6 +170,13 @@ export class HttpWorkerClient implements WorkerApi {
   }
   async stop(workspaceId: string) {
     await this.call("POST", `/v1/workspaces/${workspaceId}/stop`);
+  }
+  async files<O extends keyof FilesOps>(workspaceId: string, op: O, body: FilesOps[O]["in"]) {
+    return (await this.call(
+      "POST",
+      `/v1/workspaces/${workspaceId}/files/${op}`,
+      body,
+    )) as FilesOps[O]["out"];
   }
   async burnHome(ownerId: string, fullPasses: number) {
     return BurnReport.parse(await this.call("POST", `/v1/homes/${ownerId}/burn`, { fullPasses }));

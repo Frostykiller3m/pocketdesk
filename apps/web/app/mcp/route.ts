@@ -2,7 +2,7 @@ import { buildMcpServer } from "@/lib/mcp/server";
 import { getSession, newSession } from "@/lib/mcp/sessions";
 import { CORS, issuer, oauthService, preflight } from "@/lib/oauth/env";
 import { getDb } from "@/lib/db/client";
-import { workspaceService } from "@/lib/workspaces/env";
+import { recapService, workerClient, workspaceService } from "@/lib/workspaces/env";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,7 +42,13 @@ async function handle(req: Request): Promise<Response> {
     entry = await newSession({ userId: info.userId, grantId: info.grantId }, () =>
       buildMcpServer(
         { userId: info.userId, grantId: info.grantId, clientName: info.clientName },
-        { db: getDb(), workspaces: workspaceService() },
+        {
+          db: getDb(),
+          workspaces: workspaceService(),
+          worker: workerClient(),
+          recaps: recapService(),
+          publicUrl: issuer(),
+        },
       ),
     );
   }

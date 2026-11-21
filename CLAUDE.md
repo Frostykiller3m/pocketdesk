@@ -187,6 +187,17 @@ longer than `MAX_RUNTIME_HOURS` (8).
   (same-origin, re-validated). A session is bound to the user whose token initialized it. Every
   tool call is audited (`mcp.call`, args trimmed). `test/e2e-mcp.mjs` (INSPECTOR=1 also runs the
   official MCP Inspector CLI).
+- **MCP read tools** (M5-T2): `list_workspaces`, `read_file` (256 KB, binary detected),
+  `list_dir`, `search_files` (fixed-string grep, skips .git/node_modules/.venv, glob allow-list),
+  `get_preview_url` (the `/open` link for the user's browser); resources
+  `pocketdesk://workspaces/{id}/recap` and `/setup-log`. Web → worker
+  `POST /v1/workspaces/:id/files/:op` (owner + running checked). In the container one fixed
+  script (`apps/worker/src/workspaces/files.ts`, path passed as an argument) resolves the path
+  with `realpath -m` and refuses anything outside `/home/pocketdesk` (symlinks, `..`, absolute).
+  `DockerRuntime.execCapture` runs as uid 1000 under `timeout -s KILL`, stdout/stderr capped.
+  Output shown to agents is masked with the user's vault values (`WorkspaceService.maskText`).
+  Tests: `lib/mcp/read-tools.test.ts` (in-memory MCP client, `lib/mcp/harness.ts`) and real
+  Docker in `docker.integration.test.ts`.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

@@ -223,3 +223,57 @@ describe("workspace routes", () => {
     expect(res.body).not.toContain("secret-path");
   });
 });
+
+describe("file routes", () => {
+  function makeWithRuntime() {
+    const runtime = new FakeRuntime();
+    const service = new WorkspaceService(
+      runtime,
+      new VolumeHomeStore(
+        (n) => runtime.ensureVolume(n),
+        (n) => runtime.removeVolume(n),
+      ),
+    );
+    app = buildServer({ workerToken: TOKEN, service, templates, runtime });
+    return { app, runtime, service };
+  }
+  const post = (a: NonNullable<typeof app>, op: string, body: object) =>
+    a.inject({
+      method: "POST",
+      url: `/v1/workspaces/ws-one/files/${op}`,
+      headers: auth,
+      payload: body,
+    });
+
+  it("checks the owner and that the workspace runs, and maps escapes to 403", async () => {
+    const { app, service, runtime } = makeWithRuntime();
+    expect((await post(app, "read", { ownerId: "alice", path: "a" })).statusCode).toBe(404);
+    await service.start({
+      workspaceId: "ws-one",
+      ownerId: "alice",
+      template: templates.get("python-ds")!,
+    });
+    expect((await post(app, "read", { ownerId: "bob", path: "a" })).statusCode).toBe(404);
+
+    runtime.onCapture = () => ({ exitCode: 64, stderr: "pd:escape" });
+    const esc = await post(app, "read", { ownerId: "alice", path: "../../etc/passwd" });
+    expect(esc.statusCode).toBe(403);
+    // The path travels as an argument, never inside the script.
+    const cmd = runtime.captures.at(-1)!.cmd;
+    expect(cmd.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
+    expect(cmd.slice(3)).toEqual(["pd-fs", "read", "../../etc/passwd", String(256 * 1024)]);
+
+    runtime.onCapture = () => ({ exitCode: 0, stdout: "5\nhello" });
+    const ok = await post(app, "read", { ownerId: "alice", path: "a.txt" });
+    expect(ok.json()).toMatchObject({ size: 5, content: "hello", binary: false, truncated: false });
+
+    await service.stop("ws-one");
+    expect((await post(app, "read", { ownerId: "alice", path: "a" })).statusCode).toBe(404);
+  });
+
+  it("rejects odd globs", async () => {
+    const { app } = makeWithRuntime();
+    const res = await post(app, "search", { ownerId: "alice", query: "x", glob: "$(rm -rf ~)" });
+    expect(res.statusCode).toBe(400);
+  });
+});

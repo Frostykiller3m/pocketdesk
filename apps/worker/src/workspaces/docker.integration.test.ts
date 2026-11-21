@@ -7,12 +7,13 @@ import Docker from "dockerode";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { WorkspaceFiles } from "./files.js";
 import { DockerRuntime } from "./runtime.js";
 import { VolumeHomeStore } from "../storage/home-store.js";
 import { ImageBuilder } from "./image-builder.js";
 import { SetupRunner } from "./setup-runner.js";
 import { WorkspaceService } from "./service.js";
-import { names } from "./spec.js";
+import { HOME_DIR, names } from "./spec.js";
 
 const enabled = process.env.DOCKER_TESTS === "1";
 const docker = new Docker();
@@ -170,6 +171,35 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
       "/bin/cat /tmp/session.txt 2>&1 || echo GONE",
     ]);
     expect(out).toContain("GONE");
+  });
+
+  it("file tools: read/list/search/write inside home, and refuse to leave it", async () => {
+    const files = new WorkspaceFiles(rt);
+    await files.write(WS, "proj/notes.md", Buffer.from("# Notes\nfind me here\n"));
+    expect((await files.read(WS, "proj/notes.md")).content).toContain("find me here");
+    expect((await files.list(WS, "proj")).entries.map((e) => e.name)).toEqual(["notes.md"]);
+    expect((await files.search(WS, "find me")).matches[0]).toMatchObject({
+      file: "proj/notes.md",
+      line: 2,
+    });
+    // A symlink pointing out of home, ../ and absolute paths are all refused.
+    await exec(containerId, ["/bin/ln", "-s", "/etc", `${HOME_DIR}/escape`]);
+    for (const p of ["escape/passwd", "../../etc/passwd", "/etc/passwd", "/run/pocketdesk/env"])
+      await expect(files.read(WS, p), p).rejects.toMatchObject({ code: "escape" });
+    await expect(files.write(WS, "../evil", Buffer.from("x"))).rejects.toMatchObject({
+      code: "escape",
+    });
+    await expect(files.read(WS, "nope.txt")).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("execCapture caps output and kills runaway commands", async () => {
+    const big = await rt.execCapture(WS, ["/usr/bin/yes"], { maxBytes: 1000, timeoutS: 2 });
+    expect(big.stdout.length).toBe(1000);
+    expect(big.truncated).toBe(true);
+    expect(big.timedOut).toBe(true);
+    const ok = await rt.execCapture(WS, ["/usr/bin/id", "-u"], { maxBytes: 1000, timeoutS: 5 });
+    expect(ok.stdout.toString().trim()).toBe("1000");
+    expect(ok.exitCode).toBe(0);
   });
 
   it("stop removes the container and network but keeps the home volume", async () => {
