@@ -22,8 +22,16 @@ export class RateLimiter {
   }
 }
 
-/** Client IP as seen by Caddy (it sets X-Forwarded-For; we trust only the last hop). */
+/**
+ * Client IP. Behind Cloudflare Tunnel, CLIENT_IP_HEADER=cf-connecting-ip (the edge sets it and
+ * nothing reaches Caddy any other way). Otherwise the last X-Forwarded-For hop, which Caddy adds.
+ */
 export function clientIp(req: Request): string | null {
+  const trusted = process.env.CLIENT_IP_HEADER;
+  if (trusted) {
+    const v = req.headers.get(trusted)?.trim();
+    if (v) return v;
+  }
   const xff = req.headers.get("x-forwarded-for");
   return xff ? (xff.split(",").pop()?.trim() ?? null) : null;
 }

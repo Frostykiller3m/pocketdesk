@@ -19,6 +19,11 @@ IPT="${IPTABLES:-iptables}"
 IN_CHAIN=POCKETDESK-IN
 FWD_CHAIN=POCKETDESK-FWD
 IFACE="pdw+"
+# The worker API listens on the host side of the pd-ctl bridge (installer). Only containers on
+# that bridge (web) may reach it; nothing from the LAN or a workspace.
+CTL_CHAIN=POCKETDESK-CTL
+CTL_IFACE="${CTL_IFACE:-pd-ctl}"
+WORKER_PORT="${WORKER_PORT:-4000}"
 BLOCKED_DEST=(
   169.254.0.0/16   # link-local, cloud metadata (169.254.169.254)
   10.0.0.0/8       # private
@@ -55,13 +60,21 @@ apply() {
   $IPT -A "$FWD_CHAIN" -j RETURN
   $IPT -N DOCKER-USER 2>/dev/null || true
   ensure_jump DOCKER-USER "$FWD_CHAIN"
+
+  ensure_chain "$CTL_CHAIN"
+  $IPT -A "$CTL_CHAIN" -i "$CTL_IFACE" -j RETURN
+  $IPT -A "$CTL_CHAIN" -i lo -j RETURN
+  $IPT -A "$CTL_CHAIN" -j DROP
+  $IPT -C INPUT -p tcp --dport "$WORKER_PORT" -j "$CTL_CHAIN" 2>/dev/null ||
+    $IPT -I INPUT 1 -p tcp --dport "$WORKER_PORT" -j "$CTL_CHAIN"
   echo "pocketdesk workspace firewall applied"
 }
 
 remove() {
   while $IPT -D INPUT -i "$IFACE" -j "$IN_CHAIN" 2>/dev/null; do :; done
   while $IPT -D DOCKER-USER -i "$IFACE" -j "$FWD_CHAIN" 2>/dev/null; do :; done
-  for c in "$IN_CHAIN" "$FWD_CHAIN"; do $IPT -F "$c" 2>/dev/null || true; $IPT -X "$c" 2>/dev/null || true; done
+  while $IPT -D INPUT -p tcp --dport "$WORKER_PORT" -j "$CTL_CHAIN" 2>/dev/null; do :; done
+  for c in "$IN_CHAIN" "$FWD_CHAIN" "$CTL_CHAIN"; do $IPT -F "$c" 2>/dev/null || true; $IPT -X "$c" 2>/dev/null || true; done
   echo "pocketdesk workspace firewall removed"
 }
 
@@ -70,6 +83,7 @@ status() {
   $IPT -S "$FWD_CHAIN" 2>/dev/null || echo "$FWD_CHAIN missing"
   $IPT -S INPUT | grep -- "-j $IN_CHAIN" || echo "INPUT jump missing"
   $IPT -S DOCKER-USER | grep -- "-j $FWD_CHAIN" || echo "DOCKER-USER jump missing"
+  $IPT -S "$CTL_CHAIN" 2>/dev/null || echo "$CTL_CHAIN missing"
 }
 
 case "${1:-apply}" in

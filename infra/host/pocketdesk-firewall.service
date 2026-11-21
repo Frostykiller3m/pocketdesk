@@ -1,0 +1,14 @@
+[Unit]
+Description=Pocketdesk workspace firewall
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=@REPO@/infra/iptables-workspaces.sh apply
+ExecStop=@REPO@/infra/iptables-workspaces.sh remove
+
+[Install]
+WantedBy=multi-user.target docker.service

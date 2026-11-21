@@ -1,0 +1,24 @@
+[Unit]
+Description=Pocketdesk worker (workspace containers, encrypted homes)
+After=docker.service network-online.target pocketdesk-firewall.service
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=@ENV_FILE@
+Environment=NODE_ENV=production HOST=@CTL_GW@ PORT=4000 HOME_STORE_SUDO=0 TEMPLATES_DIR=@OPT@/templates
+# Wait for the control bridge (created by Docker) so we can bind its host-side address.
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 60); do ip -4 addr show dev @CTL_BRIDGE@ 2>/dev/null | grep -q @CTL_GW@ && exit 0; sleep 1; done; exit 1'
+ExecStart=@OPT@/bin/node @OPT@/worker/dist/main.js
+Restart=on-failure
+RestartSec=3
+# Runs as root (cryptsetup, losetup, Docker socket). No PrivateTmp/ProtectSystem/ProtectHome on
+# purpose: those give the service its own mount namespace, and the encrypted homes it mounts must
+# be visible to Docker in the host namespace.
+NoNewPrivileges=yes
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

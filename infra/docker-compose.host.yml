@@ -1,0 +1,76 @@
+# Pocketdesk on a home PC / server (installed by infra/host/install-host.sh).
+# The worker is NOT here: it runs on the host as the pocketdesk-worker systemd service (it needs
+# cryptsetup and the Docker socket) and listens on the pocketdesk-ctl bridge only.
+# Public traffic arrives through Cloudflare Tunnel; no ports are opened on the PC.
+name: pocketdesk
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    environment:
+      POSTGRES_USER: pocketdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run install-host.sh}
+      POSTGRES_DB: pocketdesk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pocketdesk"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [internal]
+
+  migrate:
+    image: pocketdesk/web-build:local
+    env_file: ../.env.host
+    working_dir: /repo/apps/web
+    command: ["node", "scripts/migrate.mjs"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  web:
+    image: pocketdesk/web:local
+    env_file: ../.env.host
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks: [internal, edge, ctl]
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    container_name: pocketdesk-caddy # the worker joins this container to each workspace network
+    environment:
+      # Plain HTTP inside the PC: Cloudflare terminates TLS at its edge.
+      PUBLIC_HOST: http://${PUBLIC_HOST:?}
+      WORKSPACE_HOST: http://${WORKSPACE_HOST:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [web]
+    restart: unless-stopped
+    networks: [edge]
+
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [caddy]
+    restart: unless-stopped
+    networks: [edge]
+    profiles: [tunnel] # started only when TUNNEL_TOKEN is set (infra/host/compose.sh)
+
+networks:
+  internal:
+    internal: true
+  edge: {}
+  ctl:
+    external: true
+    name: pocketdesk-ctl
+
+volumes:
+  pgdata:
+  caddydata:
