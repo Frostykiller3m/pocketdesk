@@ -36,6 +36,13 @@
       "when": 1795265444080,
       "tag": "0004_vault",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795274159312,
+      "tag": "0005_repo_config",
+      "breakpoints": true
     }
   ]
 }

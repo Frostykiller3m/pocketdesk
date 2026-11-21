@@ -35,7 +35,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
   private repos. Tests with 3 fixture repos (Python, Node, Rust) via a mocked fetch.
   ```
 
-- [ ] **M3-T2 · Config proposal + denylist**
+- [x] **M3-T2 · Config proposal + denylist**
       Done when: Claude returns a zod-valid config; risky setup commands are flagged; the user
       reviews and edits it in the UI before anything runs.
 

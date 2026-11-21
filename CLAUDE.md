@@ -114,6 +114,15 @@ longer than `MAX_RUNTIME_HOURS` (8).
   snapshots. Backups are ciphertext under the home key, so burning the key kills them too.
   restic gets `BACKUP_PASSWORD` on stdin via `--password-command cat` (`/dev/stdin` can't be
   opened when stdin is a socket) and runs with `--quiet` so `--json` output is clean.
+- **Claude calls** (`apps/web/lib/ai/claude.ts`): structured output via a forced tool call +
+  zod validation, one retry that feeds the validation error back. Key: the user's vault secret
+  `ANTHROPIC_API_KEY`, else the server's, else AI features are off with a clear message. Model:
+  `ANTHROPIC_MODEL` (default `claude-opus-5-5`; pick a cheaper one for hosting).
+- **Create from repo** (M3-T1/T2): `readRepo` (GitHub API, 60 KB cap, lockfile names only) →
+  `proposeEnvironment` (repo text wrapped in `<repo_file>` tags marked UNTRUSTED, fake closing
+  tags stripped) → `checkCommands` denylist (`packages/core/src/denylist.ts`) → review page
+  `/new` → `POST /api/workspaces` with `repo.config`. The server re-runs the denylist on what is
+  finally submitted and refuses flagged commands unless `acknowledgeFlags` is true.
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The

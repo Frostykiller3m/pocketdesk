@@ -1,7 +1,8 @@
 import { and, asc, eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { WorkspaceId } from "@pocketdesk/core";
+import { checkCommands, EnvironmentConfig, WorkspaceId } from "@pocketdesk/core";
+import { parseRepoUrl } from "../repo/read-repo";
 import { recordAudit } from "../auth/audit";
 import type { Db } from "../db/client";
 import { workspaces } from "../db/schema";
@@ -12,6 +13,16 @@ export const MAX_WORKSPACES_PER_USER = 5;
 export const CreateInput = z.object({
   name: z.string().trim().min(1).max(40),
   template: z.string().regex(/^[a-z0-9-]+$/),
+  /** Created from a GitHub repo with a config the user reviewed (possibly edited). */
+  repo: z
+    .object({
+      url: z.string().max(300),
+      sha: z.string().regex(/^[0-9a-f]{40}$/),
+      config: EnvironmentConfig,
+      /** The user saw the flagged commands and chose to keep them. */
+      acknowledgeFlags: z.boolean().default(false),
+    })
+    .optional(),
 });
 
 export class ServiceError extends Error {
@@ -36,6 +47,8 @@ export function toView(w: WorkspaceRow) {
     startedAt: w.startedAt?.toISOString() ?? null,
     lastUsedAt: w.lastUsedAt?.toISOString() ?? null,
     lastError: w.lastError,
+    repoUrl: w.repoUrl,
+    hasConfig: w.config !== null,
   };
 }
 export type WorkspaceView = ReturnType<typeof toView>;
@@ -86,7 +99,28 @@ export class WorkspaceService {
 
   async create(userId: string, input: unknown): Promise<WorkspaceRow> {
     const parsed = CreateInput.safeParse(input);
-    if (!parsed.success) throw new ServiceError("invalid", "Name or template is invalid");
+    if (!parsed.success) throw new ServiceError("invalid", "Name, template or config is invalid");
+    const repo = parsed.data.repo;
+    if (repo) {
+      parseRepoUrl(repo.url); // throws a ServiceError if it isn't a github.com repo URL
+      if (repo.config.template !== parsed.data.template) {
+        throw new ServiceError(
+          "invalid",
+          "The config's template doesn't match the chosen template",
+        );
+      }
+      const commands = [
+        ...repo.config.setupCommands,
+        ...(repo.config.startCommand ? [repo.config.startCommand] : []),
+      ];
+      const flagged = checkCommands(commands).filter((c) => c.flags.length > 0);
+      if (flagged.length > 0 && !repo.acknowledgeFlags) {
+        throw new ServiceError(
+          "invalid",
+          `Review the ${flagged.length} flagged command(s) before creating this workspace`,
+        );
+      }
+    }
     const templates = await this.worker.templates();
     if (!templates.some((t) => t.name === parsed.data.template)) {
       throw new ServiceError("invalid", "Unknown template");
@@ -102,6 +136,14 @@ export class WorkspaceService {
         name: parsed.data.name,
         template: parsed.data.template,
         status: "stopped",
+        ...(repo
+          ? {
+              repoUrl: repo.url,
+              repoSha: repo.sha,
+              config: repo.config,
+              configApprovedAt: this.now(),
+            }
+          : {}),
       })
       .returning();
     await recordAudit(this.db, { userId, action: "workspace.created", target: row!.id });
