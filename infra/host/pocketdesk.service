@@ -1,0 +1,17 @@
+[Unit]
+Description=Pocketdesk (Postgres, web, Caddy, Cloudflare Tunnel)
+After=docker.service pocketdesk-worker.service
+Requires=docker.service
+Wants=pocketdesk-worker.service
+
+[Service]
+Type=simple
+Environment=ENV_FILE=@ENV_FILE@
+ExecStart=@REPO@/infra/host/compose.sh up --remove-orphans
+ExecStop=@REPO@/infra/host/compose.sh down
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

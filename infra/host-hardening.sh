@@ -43,7 +43,7 @@ apply_fixes() {
       cp /etc/fstab "/etc/fstab.pocketdesk.$(date +%s).bak"
       sed -i -E 's|^([^#].*\sswap\s.*)$|# disabled by pocketdesk: \1|' /etc/fstab
     fi
-    say done "swap turned off and disabled in /etc/fstab (backup kept)"
+    say "done" "swap turned off and disabled in /etc/fstab (backup kept)"
   fi
   cat > /etc/sysctl.d/90-pocketdesk.conf <<'CONF'
 # Pocketdesk: never write process memory (keys) to disk via core dumps
@@ -57,7 +57,7 @@ CONF
     mkdir -p /etc/systemd/coredump.conf.d
     printf '[Coredump]\nStorage=none\nProcessSizeMax=0\n' > /etc/systemd/coredump.conf.d/90-pocketdesk.conf
   fi
-  say done "core dumps disabled (sysctl, limits, systemd-coredump)"
+  say "done" "core dumps disabled (sysctl, limits, systemd-coredump)"
 }
 
 echo "pocketdesk host hardening: $MODE"

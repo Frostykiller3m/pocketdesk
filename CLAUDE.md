@@ -216,6 +216,18 @@ longer than `MAX_RUNTIME_HOURS` (8).
   (`mcp.call` with outcome, ms, trimmed args). Dashboard "Connected AI apps"
   (`/api/connections`): disconnect one, or "Kill all agent access"; both drop live MCP
   sessions. Burn everything also revokes every connection.
+- **Host install** (M6-T1/T2): `infra/host/install-host.sh` (Ubuntu 22.04/24.04, WSL2; turns
+  on systemd in WSL). Docker + gVisor from signed apt repos with keys pinned by fingerprint in
+  `infra/host/pins.env` (empty pin = stop and print the fingerprint), versions held and recorded
+  in `/var/lib/pocketdesk/installed-versions`, images pinned to digests in `.env.host` (generated,
+  0600, never regenerated). The worker runs on the host as `pocketdesk-worker.service` (root, node
+  - app copied out of the worker image, no mount-namespace sandboxing so LUKS mounts reach
+    Docker), bound to `172.30.99.1:4000` on the `pd-ctl` bridge; the firewall drops port 4000 from
+    anywhere else. `pocketdesk.service` runs `infra/docker-compose.host.yml` via
+    `infra/host/compose.sh` (postgres, migrate, web, Caddy on plain HTTP, cloudflared when
+    `TUNNEL_TOKEN` is set). Cloudflare Tunnel public hostnames: app and `ws.` both →
+    `http://pocketdesk-caddy:80`. `CLIENT_IP_HEADER=cf-connecting-ip` for rate limits. CI: `shell`
+    (shellcheck + dry run) and `host-install` (real install on a runner). Guide: `docs/host.md`.
 - **Repo tour** (M3-T5): "About" on a repo workspace calls `GET /api/workspaces/:id/tour`.
   The first call reads the repo at the pinned SHA, Claude writes up to 5 lines (`write_tour`,
   UNTRUSTED framing, lines scrubbed), and it's stored wrapped in `workspace.tour_wrapped`

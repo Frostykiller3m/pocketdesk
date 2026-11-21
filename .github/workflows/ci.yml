@@ -136,3 +136,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate dev compose file
         run: docker compose -f infra/docker-compose.dev.yml config --quiet
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck (infra)
+        run: shellcheck -x -S warning infra/*.sh infra/host/*.sh
+      - name: installer dry run
+        run: infra/host/install-host.sh --dry-run --domain pd.example.com
+
+  host-install:
+    # The real installer on a fresh runner (Docker already there, no gVisor apt key pinned yet),
+    # then the app answers through Caddy exactly as Cloudflare Tunnel would reach it.
+    runs-on: ubuntu-24.04
+    needs: [check, shell]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Pocketdesk on this runner
+        run: sudo infra/host/install-host.sh --skip-docker --no-gvisor --volume-homes --domain pd.example.com
+      - name: Reaches the app through Caddy (Host header as the tunnel sends it)
+        run: |
+          for _ in $(seq 1 60); do
+            docker exec pocketdesk-caddy wget -qO- --header 'Host: pd.example.com' http://127.0.0.1/api/health && break
+            sleep 2
+          done
+          docker exec pocketdesk-caddy wget -qO- --header 'Host: pd.example.com' http://127.0.0.1/manifest.webmanifest | grep -q Pocketdesk
+      - name: Worker is not reachable from outside the control bridge
+        run: |
+          ! curl -s --max-time 3 "http://$(hostname -I | awk '{print $1}'):4000/health"
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo journalctl -u pocketdesk-worker -u pocketdesk --no-pager | tail -200
+          sudo cat /var/lib/pocketdesk/installed-versions || true

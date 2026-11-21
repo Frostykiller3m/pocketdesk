@@ -149,9 +149,9 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
 
 ## M6 — Home-PC host and templates
 
-- [ ] **M6-T1 · Host installer** — `install-host.sh` for Ubuntu 22.04+ and **WSL2**: Docker,
+- [x] **M6-T1 · Host installer** — `install-host.sh` for Ubuntu 22.04+ and **WSL2**: Docker,
       gVisor, worker as a service, cloudflared, firewall + hardening; pinned versions, checksums.
-- [ ] **M6-T2 · Tunnel routing** — Cloudflare Tunnel (free) for both origins over 443; works
+- [x] **M6-T2 · Tunnel routing** — Cloudflare Tunnel (free) for both origins over 443; works
       from another network.
 - [ ] **M6-T3 · Templates** — real python-ds verified, node-web, rust, desktop (XFCE + KasmVNC +
       VS Code + LibreOffice + GIMP); all work with read-only root; cold start <= 20 s from cache.
