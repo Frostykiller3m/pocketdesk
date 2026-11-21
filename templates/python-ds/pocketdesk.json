@@ -1,0 +1,16 @@
+{
+  "name": "python-ds",
+  "title": "Python data science",
+  "description": "Python 3.12 with Jupyter, pandas, numpy and matplotlib, edited in VS Code (code-server).",
+  "kind": "code",
+  "uiPort": 8080,
+  "ports": [8888],
+  "startCommand": [
+    "code-server",
+    "--bind-addr",
+    "0.0.0.0:8080",
+    "--auth",
+    "none",
+    "/home/pocketdesk"
+  ]
+}

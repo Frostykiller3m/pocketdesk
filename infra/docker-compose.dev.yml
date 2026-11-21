@@ -1,0 +1,83 @@
+name: pocketdesk
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pocketdesk
+      POSTGRES_PASSWORD: pocketdesk
+      POSTGRES_DB: pocketdesk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pocketdesk"]
+      interval: 5s
+      retries: 10
+    networks: [internal]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: pocketdesk
+      MINIO_ROOT_PASSWORD: pocketdesk-dev-secret
+    volumes:
+      - miniodata:/data
+    ports:
+      - "127.0.0.1:9001:9001" # MinIO console, localhost only
+    networks: [internal]
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/worker.Dockerfile
+    env_file: ../.env
+    environment:
+      PORT: "4000"
+    # M1 mounts the Docker socket here (worker only, never workspaces).
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      retries: 5
+    networks: [internal]
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/web.Dockerfile
+    env_file: ../.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+    networks: [internal, edge]
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-pocketdesk.localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [web]
+    networks: [edge]
+
+networks:
+  internal:
+    internal: true # no outbound internet, not reachable from the host
+  edge: {}
+
+volumes:
+  pgdata:
+  miniodata:
+  caddydata:

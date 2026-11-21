@@ -1,0 +1,46 @@
+# Pocketdesk
+
+Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or a Linux desktop
+right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
+repo and recaps your last session; bring your own AI through MCP.
+
+> Status: **M0 — Foundations** done. Next: M1 (sign-in and the first workspace).
+
+## Quick start (dev)
+
+Requirements: Node 20+, pnpm 10 (`corepack enable`), Docker 24+.
+
+```bash
+pnpm install
+cp .env.example .env        # dev defaults; never commit real secrets
+pnpm dev                    # Postgres, MinIO, Caddy, web, worker
+```
+
+Open <https://pocketdesk.localhost> (accept Caddy's local certificate the first time).
+
+- Web health: <https://pocketdesk.localhost/api/health>
+- MinIO console: <http://127.0.0.1:9001>
+- Stop: `pnpm dev:down`
+
+Without Docker (quick UI work): `pnpm --filter @pocketdesk/core build && pnpm dev:local`
+→ web on :3000, worker on :4000 (set `WORKER_TOKEN` in your shell).
+
+## Checks (same as CI)
+
+```bash
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+```
+
+## Layout
+
+```text
+apps/web        Next.js PWA: dashboard, auth, API
+apps/worker     Docker lifecycle, builds, encrypted volumes, wipe (internal only)
+apps/mcp        Remote MCP server for bring-your-own-AI (M5)
+packages/core   Shared zod schemas and safety checks
+templates       Workspace templates (Dockerfile + pocketdesk.json)
+infra           docker compose, Caddyfile, host scripts
+evals           Config, recap, red-team and isolation evals
+```
+
+See `CLAUDE.md` for architecture rules and the per-task workflow.

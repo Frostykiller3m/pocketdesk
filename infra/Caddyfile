@@ -1,0 +1,28 @@
+# Pocketdesk edge. Path-based routing: no wildcard domain needed, works on a free tunnel URL.
+#   /ws/<id>/*  -> workspace containers (M1-T3 adds forward_auth to web's /api/ws-auth)
+#   everything else -> web
+# The worker is NOT routed here: it is internal only.
+{
+	# Caddy's local CA for https://pocketdesk.localhost in dev
+	local_certs
+}
+
+{$PUBLIC_HOST:pocketdesk.localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	handle /ws/* {
+		# Placeholder until M1-T3 wires forward_auth + per-workspace upstreams.
+		respond "Workspaces arrive in M1" 501
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
