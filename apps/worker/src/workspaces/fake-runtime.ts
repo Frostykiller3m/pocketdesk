@@ -22,6 +22,10 @@ export class FakeRuntime implements ContainerRuntime {
     this.calls.push(`removeNetwork:${id}`);
     this.networks.delete(id);
   }
+  async removeVolume(name: string) {
+    this.calls.push(`removeVolume:${name}`);
+    return this.volumes.delete(name);
+  }
   async ensureVolume(name: string) {
     this.calls.push(`ensureVolume:${name}`);
     this.volumes.add(name);

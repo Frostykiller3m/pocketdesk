@@ -26,7 +26,13 @@ function make() {
   const runtime = new FakeRuntime();
   app = buildServer({
     workerToken: TOKEN,
-    service: new WorkspaceService(runtime, new VolumeHomeStore((n) => runtime.ensureVolume(n))),
+    service: new WorkspaceService(
+      runtime,
+      new VolumeHomeStore(
+        (n) => runtime.ensureVolume(n),
+        (n) => runtime.removeVolume(n),
+      ),
+    ),
     templates,
   });
   return { app, runtime };
@@ -139,6 +145,28 @@ describe("workspace routes", () => {
     expect(info.json()).toEqual({ homeStorage: "luks" });
   });
 
+  it("burns a home only when none of the owner's workspaces run", async () => {
+    const { app } = make();
+    const burn = (owner: string, payload: object = {}) =>
+      app.inject({ method: "POST", url: `/v1/homes/${owner}/burn`, headers: auth, payload });
+    await app.inject({
+      method: "POST",
+      url: "/v1/workspaces/my-app/start",
+      headers: auth,
+      payload: { ownerId: "user-1", template: "python-ds" },
+    });
+    expect((await burn("user-1")).statusCode).toBe(409);
+    await app.inject({ method: "POST", url: "/v1/workspaces/my-app/stop", headers: auth });
+    const ok = await burn("user-1");
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ storage: "volume", existed: true, deleted: true });
+    expect((await burn(encodeURIComponent("../root"))).statusCode).toBe(400);
+    expect((await burn("user-1", { fullPasses: 7 })).statusCode).toBe(400);
+    expect(
+      (await app.inject({ method: "POST", url: "/v1/homes/user-1/burn", payload: {} })).statusCode,
+    ).toBe(401);
+  });
+
   it("lists templates", async () => {
     const { app } = make();
     const res = await app.inject({ method: "GET", url: "/v1/templates", headers: auth });
@@ -176,7 +204,13 @@ describe("workspace routes", () => {
     };
     app = buildServer({
       workerToken: TOKEN,
-      service: new WorkspaceService(runtime, new VolumeHomeStore((n) => runtime.ensureVolume(n))),
+      service: new WorkspaceService(
+        runtime,
+        new VolumeHomeStore(
+          (n) => runtime.ensureVolume(n),
+          (n) => runtime.removeVolume(n),
+        ),
+      ),
       templates,
     });
     const res = await app.inject({

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceView } from "@/lib/workspaces/service";
 import type { TemplateInfo } from "@/lib/workspaces/worker-client";
+import { BurnDialog, CertificateList, type CertificateView } from "./burn";
 
 const BUSY = new Set(["starting", "stopping", "creating", "burning"]);
 
@@ -48,6 +49,15 @@ export function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [template, setTemplate] = useState("");
+  const [burning, setBurning] = useState<WorkspaceView | "everything" | null>(null);
+  const [fullPasses, setFullPasses] = useState(0);
+  const [certs, setCerts] = useState<CertificateView[]>([]);
+  const [lastCert, setLastCert] = useState<CertificateView | null>(null);
+
+  const loadCerts = useCallback(async () => {
+    const d = await api<{ certificates: CertificateView[] }>("GET", "/api/certificates");
+    setCerts(d.certificates);
+  }, []);
 
   const refresh = useCallback(async () => {
     const data = await api<{ workspaces: WorkspaceView[] }>("GET", "/api/workspaces");
@@ -56,6 +66,7 @@ export function Dashboard() {
 
   useEffect(() => {
     refresh().catch((e: Error) => setError(e.message));
+    loadCerts().catch(() => undefined);
     api<{ templates: TemplateInfo[] }>("GET", "/api/templates")
       .then((d) => {
         setTemplates(d.templates);
@@ -196,18 +207,10 @@ export function Dashboard() {
                 )}
                 <button
                   disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Delete "${w.name}"? Its files are kept until Burn arrives in M2.`,
-                      )
-                    ) {
-                      void act(w.id, () => api("DELETE", `/api/workspaces/${w.id}`));
-                    }
-                  }}
+                  onClick={() => setBurning(w)}
                   className="rounded-md px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
                 >
-                  Delete
+                  Burn
                 </button>
               </li>
             );
@@ -217,6 +220,96 @@ export function Dashboard() {
       <p className="text-xs text-zinc-500">
         Workspaces stop after 30 minutes without use, and after 8 hours at most.
       </p>
+
+      {lastCert && (
+        <p role="status" className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900">
+          Burned. {lastCert.body.note}{" "}
+          <a className="underline" href={`/api/certificates/${lastCert.id}`}>
+            Download the wipe certificate
+          </a>
+          .
+        </p>
+      )}
+
+      <CertificateList items={certs} />
+
+      <section className="rounded-lg border border-red-200 bg-red-50/50 p-4">
+        <h2 className="text-sm font-semibold text-red-900">Danger zone</h2>
+        <p className="mt-1 text-sm text-red-900/80">
+          Burn everything stops all your workspaces, destroys your home folder and its encryption
+          key, and deletes every workspace. Nobody, including the server owner, can recover it
+          afterwards.
+        </p>
+        <button
+          onClick={() => setBurning("everything")}
+          className="mt-3 rounded-md bg-red-700 px-3 py-1.5 text-sm text-white hover:bg-red-800"
+        >
+          Burn everything…
+        </button>
+      </section>
+
+      {burning && (
+        <BurnDialog
+          title={burning === "everything" ? "Burn everything" : `Burn "${burning.name}"`}
+          phrase={burning === "everything" ? "burn everything" : burning.name}
+          description={
+            burning === "everything" ? (
+              <p>
+                All workspaces, your home folder and its key will be destroyed. This can't be
+                undone.
+              </p>
+            ) : (
+              <p>
+                The workspace and its session scratch are destroyed. Your home folder is shared by
+                all your workspaces and stays; use Burn everything to destroy it.
+              </p>
+            )
+          }
+          onClose={() => setBurning(null)}
+          onConfirm={async () => {
+            const target = burning;
+            try {
+              const res =
+                target === "everything"
+                  ? await api<{ certificate: CertificateView }>("POST", "/api/burn-everything", {
+                      confirm: "burn everything",
+                      fullPasses,
+                    })
+                  : await api<{ certificate: CertificateView }>(
+                      "POST",
+                      `/api/workspaces/${target.id}/burn`,
+                      {
+                        confirm: target.name,
+                      },
+                    );
+              setLastCert(res.certificate);
+              setBurning(null);
+            } catch (e) {
+              setError((e as Error).message);
+              setBurning(null);
+            } finally {
+              await Promise.all([refresh(), loadCerts()]).catch(() => undefined);
+            }
+          }}
+        >
+          {burning === "everything" && (
+            <label className="mt-3 flex flex-col gap-1 text-sm">
+              <span>Extra overwriting</span>
+              <select
+                value={fullPasses}
+                onChange={(e) => setFullPasses(Number(e.target.value))}
+                className="rounded-md border border-zinc-300 px-3 py-2"
+              >
+                <option value={0}>
+                  None: destroying the keys is enough (recommended, instant)
+                </option>
+                <option value={1}>1 random pass over the whole file (slow)</option>
+                <option value={3}>3 random passes (slowest)</option>
+              </select>
+            </label>
+          )}
+        </BurnDialog>
+      )}
     </div>
   );
 }

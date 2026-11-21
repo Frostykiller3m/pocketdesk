@@ -17,6 +17,6 @@ for bin in /bin/sh /bin/sleep /usr/bin/id /bin/cat /usr/bin/touch "$@"; do
   done
 done
 mkdir -p "$ROOT/home/pocketdesk" "$ROOT/tmp" "$ROOT/var/tmp" "$ROOT/run" && chmod 1777 "$ROOT/tmp" "$ROOT/var/tmp"
-printf 'FROM scratch\nCOPY . /\n' > "$DF"
+printf 'FROM scratch\nCOPY . /\nCOPY --chown=1000:1000 home/ /home/\n' > "$DF"
 docker build -q -t "$TAG" -f "$DF" "$ROOT" >/dev/null
 echo "$TAG"

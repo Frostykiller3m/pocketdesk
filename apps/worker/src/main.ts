@@ -19,7 +19,10 @@ const runner = makeRunner({ sudo: process.env.HOME_STORE_SUDO === "1" });
 const homes: HomeStore =
   homeStorage === "luks"
     ? new LuksHomeStore(runner, process.env.HOME_STORE_DIR)
-    : new VolumeHomeStore((name, owner) => docker.ensureVolume(name, owner));
+    : new VolumeHomeStore(
+        (name, owner) => docker.ensureVolume(name, owner),
+        (name) => docker.removeVolume(name),
+      );
 // Encrypted per-session scratch needs LUKS too.
 const scratch =
   homeStorage === "luks" ? new LuksScratchStore(runner, process.env.HOME_STORE_DIR) : undefined;

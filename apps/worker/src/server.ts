@@ -7,7 +7,7 @@ import {
   type HealthResponse,
   type TemplateManifest,
 } from "@pocketdesk/core";
-import type { WorkspaceService } from "./workspaces/service.js";
+import { BusyError, type WorkspaceService } from "./workspaces/service.js";
 
 export interface WorkerOptions {
   /** Shared secret the web app sends as `Authorization: Bearer <token>`. */
@@ -103,6 +103,22 @@ export function buildServer(opts: WorkerOptions): FastifyInstance {
         if (!params.success) return reply.code(400).send({ error: "invalid_request" });
         await opts.service.stop(params.data.id);
         return reply.code(204).send();
+      });
+
+      api.post("/homes/:ownerId/burn", async (req, reply) => {
+        const owner = OwnerId.safeParse((req.params as { ownerId?: string }).ownerId);
+        const body = z
+          .object({ fullPasses: z.number().int().min(0).max(3).default(0) })
+          .safeParse(req.body ?? {});
+        if (!owner.success || !body.success)
+          return reply.code(400).send({ error: "invalid_request" });
+        try {
+          return await opts.service.burnHome(owner.data, body.data.fullPasses);
+        } catch (err) {
+          if (err instanceof BusyError)
+            return reply.code(409).send({ error: "workspaces_running" });
+          throw err;
+        }
       });
 
       api.get("/workspaces/:id", async (req, reply) => {

@@ -1,4 +1,4 @@
-import type { RuntimeState, StartBody, TemplateInfo, WorkerApi } from "./worker-client";
+import type { BurnReport, RuntimeState, StartBody, TemplateInfo, WorkerApi } from "./worker-client";
 
 /** In-memory worker for tests. */
 export class FakeWorker implements WorkerApi {
@@ -35,6 +35,23 @@ export class FakeWorker implements WorkerApi {
     this.calls.push(`stop:${id}`);
     if (this.failStop) throw new Error("stop failed");
     this.running.delete(id);
+  }
+  failBurn = false;
+  onBurn?: (ownerId: string) => Promise<void>;
+  async burnHome(ownerId: string, fullPasses: number): Promise<BurnReport> {
+    this.calls.push(`burnHome:${ownerId}:${fullPasses}`);
+    await this.onBurn?.(ownerId);
+    if (this.failBurn) throw new Error("burn failed");
+    return {
+      storage: "luks",
+      existed: true,
+      keySlotsErased: 1,
+      headerBytesOverwritten: 16 * 1024 * 1024,
+      fullPasses,
+      bytesOverwritten: 16 * 1024 * 1024,
+      deleted: true,
+      method: "cryptsetup luksErase (all key slots) + 16 MiB random header overwrite + delete",
+    };
   }
   async status(id: string): Promise<RuntimeState> {
     return this.running.has(id) ? "running" : "missing";
