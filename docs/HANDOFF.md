@@ -1,28 +1,36 @@
 # Handoff: continuing Pocketdesk in Claude Code
 
-Built so far (M0–M2) in a Claude cowork session; continue with Claude Code using `/task <id>`.
+Built so far (M0–M6) in a Claude cowork session; continue with Claude Code using `/task <id>`.
 
 ## Status
 
-| Milestone                                    | State                           |
-| -------------------------------------------- | ------------------------------- |
-| M0 Foundations                               | done                            |
-| M1 First workspace end to end                | done                            |
-| M2 Encrypted storage, wipe, backups, secrets | done (see "verify first")       |
-| M3–M8                                        | to do, see `docs/BUILD_PLAN.md` |
+| Milestone                                    | State                                   |
+| -------------------------------------------- | --------------------------------------- |
+| M0 Foundations                               | done                                    |
+| M1 First workspace end to end                | done                                    |
+| M2 Encrypted storage, wipe, backups, secrets | done (see "verify first")               |
+| M3 Claude: repo setup, fixes, recaps, tour   | done (AI calls mocked: no API key here) |
+| M4 PWA, push, QR login, Lab mode             | done                                    |
+| M5 Bring your own AI (MCP + OAuth)           | done                                    |
+| M6 Host installer, tunnel, templates         | done (T5 Rust worker deferred)          |
+| M7 Hardening, E2E, evals                     | **next**: `/task M7-T1`                 |
+| M8 Release, docs, demo, submit               | to do                                   |
 
-Tests at handoff: 122 unit, 41 real-Docker, e2e routing 13/13, lifecycle 38/38, isolation 13/13,
-recovery 5/5 (partial: no device-mapper in the build sandbox).
+Tests at handoff: 278 unit, 16 real-Docker, e2e lifecycle 38/38, routing 13/13, isolation 13/13,
+browser suites: PWA, QR sign-in + Lab mode, MCP/OAuth (incl. the official MCP Inspector).
 
 ## Verify first (things the build sandbox couldn't run)
 
-1. **Push to GitHub and check CI.** Especially the `luks` and `recovery` jobs: they're the
-   only place the full encrypted-home flow (unlock, mount, write, lock, scan raw disk, backups)
-   has run end to end. If they fail, fix that before M3.
-2. **Build the real template image** (Docker Hub was blocked in the sandbox):
-   `docker build -t pocketdesk/python-ds templates/python-ds`, then start a workspace from the
-   dashboard and open it. Check code-server works with the read-only root filesystem.
-3. **Look at the dashboard** with `pnpm dev` (only partly checked by screenshot).
+1. **Push to GitHub and check CI.** Most important: `luks` + `recovery` (encrypted homes end to
+   end), `host-install` (the real installer), `templates` (builds python-ds, node-web, rust,
+   desktop; the desktop/KasmVNC one is the most likely to need a fix). The `templates` job
+   prints download sha256s you can pin as build args.
+2. **Real Claude calls.** Add `ANTHROPIC_API_KEY` (and `ANTHROPIC_MODEL` if you want another
+   model) and try: New workspace from a GitHub repo, "Fix with Claude", a recap, "About".
+3. **On a real host:** `sudo infra/host/install-host.sh --domain <yours> --tunnel-token <t>`
+   (see `docs/host.md`). First run asks you to pin gVisor's key fingerprint.
+4. **Phone + lab PC:** install the PWA, QR sign-in, Lab mode sign-out, push notifications.
+5. **MCP:** `claude mcp add --transport http pocketdesk https://<host>/mcp` (see `docs/mcp.md`).
 
 ## Running on Windows
 
@@ -50,7 +58,7 @@ Sign in with any email; the magic link is in `docker compose -f infra/docker-com
 ## How to continue
 
 ```text
-/task M3-T1
+/task M7-T1
 ```
 
 Claude Code reads CLAUDE.md + the task, plans, builds, proves it with tests, and merges. One task
