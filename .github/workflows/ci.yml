@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -209,3 +210,25 @@ jobs:
           grep -E ' sha256: [0-9a-f]{64}' /tmp/build.log || true
       - name: Smoke test
         run: SKIP_BUILD=1 node test/template-smoke.mjs ${{ matrix.template }}
+
+  evals:
+    # Real-model evals cost money: run by hand (Actions -> CI -> Run workflow) with the
+    # ANTHROPIC_API_KEY repository secret set. Sessions only; repos need a host with the templates.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm --filter @pocketdesk/core build
+      - run: pnpm eval sessions
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results.md

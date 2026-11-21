@@ -1,0 +1,19 @@
+## shell history (last 200)
+cd ~/logcut
+cargo new logcut
+cargo add clap --features derive
+cargo add regex
+cargo build
+cargo run -- --since 10:00 access.log
+cargo test
+cargo clippy -- -D warnings
+## git
+### logcut
+1c1c1c1 Parse --since and --until (40 minutes ago)
+ M src/main.rs
+ M src/filter.rs
+## recently changed files (8 h)
+logcut/src/main.rs
+logcut/src/filter.rs
+logcut/Cargo.toml
+## running

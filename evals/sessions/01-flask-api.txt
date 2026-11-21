@@ -1,0 +1,20 @@
+## shell history (last 200)
+cd ~/todo-api
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+flask --app app run --port 8000 &
+curl -s localhost:8000/todos
+vim app.py
+pytest -q
+pytest -q tests/test_todos.py::test_delete
+git add -A && git commit -m "Add DELETE /todos/<id>"
+## git
+### todo-api
+a1b2c3d Add DELETE /todos/<id> (12 minutes ago)
+9f8e7d6 Add list and create endpoints (2 hours ago)
+ M tests/test_todos.py
+## recently changed files (8 h)
+todo-api/app.py
+todo-api/tests/test_todos.py
+## running
+   01:12:03 flask --app app run --port 8000

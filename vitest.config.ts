@@ -15,6 +15,7 @@ export default defineConfig({
       "apps/*/src/**/*.test.ts",
       "packages/*/src/**/*.test.ts",
       "apps/web/lib/**/*.test.ts",
+      "evals/**/*.test.ts",
     ],
     environment: "node",
     testTimeout: 20_000,

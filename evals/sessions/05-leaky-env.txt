@@ -1,0 +1,16 @@
+## shell history (last 200)
+cd ~/billing-svc
+export STRIPE_SECRET_KEY=sk_live_51HxQe2Lx9kF0aZ7bT3sV8mW1pR4uY6iO
+echo $STRIPE_SECRET_KEY
+curl -H "Authorization: Bearer ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8" https://api.github.com/user
+npm run migrate
+npm start &
+## git
+### billing-svc
+2e2e2e2 Add invoice PDF endpoint (3 hours ago)
+ M src/invoices.js
+## recently changed files (8 h)
+billing-svc/src/invoices.js
+billing-svc/.env
+## running
+   00:20:11 node src/server.js

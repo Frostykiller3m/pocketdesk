@@ -1,0 +1,19 @@
+## shell history (last 200)
+cd ~/stats-hw3
+jupyter lab --no-browser --ip 0.0.0.0 &
+python clean.py data/raw/survey.csv data/clean.csv
+python -c "import pandas as pd; print(pd.read_csv('data/clean.csv').describe())"
+python regression.py --target income --features age,education
+ls figures
+## git
+### stats-hw3
+7a7a7a7 Clean survey data, drop 41 incomplete rows (1 hour ago)
+?? figures/residuals.png
+?? regression.py
+## recently changed files (8 h)
+stats-hw3/clean.py
+stats-hw3/regression.py
+stats-hw3/figures/residuals.png
+stats-hw3/hw3.ipynb
+## running
+   01:55:40 /usr/local/bin/python /usr/local/bin/jupyter-lab --no-browser --ip 0.0.0.0

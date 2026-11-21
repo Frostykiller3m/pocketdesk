@@ -1,0 +1,15 @@
+## shell history (last 200)
+cd ~/ml-project
+pip install -r requirements.txt
+pip install torch==2.4.0
+python train.py --epochs 3
+python train.py --epochs 3 --batch-size 16
+nvidia-smi
+## git
+### ml-project
+4a4a4a4 Add training loop (yesterday)
+ M train.py
+## recently changed files (8 h)
+ml-project/train.py
+ml-project/logs/train-err.log
+## running

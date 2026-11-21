@@ -22,6 +22,41 @@ Never repeat anything that looks like a password, token or key. If there's almos
 
 const ctx = (userId: string, workspaceId: string) => `pocketdesk:recap:${userId}:${workspaceId}`;
 
+/** Scrub -> Claude -> scrub again. Pure (no storage), so evals can score it directly. */
+export async function summarizeSession(
+  ai: StructuredAI,
+  workspaceName: string,
+  raw: string,
+  knownSecrets: string[],
+): Promise<Recap | null> {
+  const clean = scrubSecrets(raw, knownSecrets).slice(0, 20 * 1024);
+  if (!clean.trim()) return null;
+  const recap = await ai.call({
+    system: SYSTEM,
+    user: `Workspace: ${workspaceName}\n<activity>\n${clean.replace(/<\/?activity>/gi, "[tag removed]")}\n</activity>\nCall write_recap.`,
+    toolName: "write_recap",
+    toolDescription: "Save the recap for the user.",
+    inputSchema: {
+      type: "object",
+      required: ["summary", "stillRunning", "nextSteps"],
+      properties: {
+        summary: { type: "string", maxLength: 600 },
+        stillRunning: { type: "array", items: { type: "string" }, maxItems: 10 },
+        nextSteps: { type: "array", items: { type: "string" }, maxItems: 5 },
+      },
+    },
+    schema: Recap,
+    maxTokens: 800,
+  });
+  // Belt and braces: scrub the model's output too.
+  const safe: Recap = {
+    summary: scrubSecrets(recap.summary, knownSecrets),
+    stillRunning: recap.stillRunning.map((s) => scrubSecrets(s, knownSecrets)),
+    nextSteps: recap.nextSteps.map((s) => scrubSecrets(s, knownSecrets)),
+  };
+  return safe;
+}
+
 export class RecapService {
   constructor(
     private readonly db: Db,
@@ -49,31 +84,8 @@ export class RecapService {
     raw: string,
     knownSecrets: string[],
   ): Promise<Recap | null> {
-    const clean = scrubSecrets(raw, knownSecrets).slice(0, 20 * 1024);
-    if (!clean.trim()) return null;
-    const recap = await ai.call({
-      system: SYSTEM,
-      user: `Workspace: ${workspace.name}\n<activity>\n${clean.replace(/<\/?activity>/gi, "[tag removed]")}\n</activity>\nCall write_recap.`,
-      toolName: "write_recap",
-      toolDescription: "Save the recap for the user.",
-      inputSchema: {
-        type: "object",
-        required: ["summary", "stillRunning", "nextSteps"],
-        properties: {
-          summary: { type: "string", maxLength: 600 },
-          stillRunning: { type: "array", items: { type: "string" }, maxItems: 10 },
-          nextSteps: { type: "array", items: { type: "string" }, maxItems: 5 },
-        },
-      },
-      schema: Recap,
-      maxTokens: 800,
-    });
-    // Belt and braces: scrub the model's output too.
-    const safe: Recap = {
-      summary: scrubSecrets(recap.summary, knownSecrets),
-      stillRunning: recap.stillRunning.map((s) => scrubSecrets(s, knownSecrets)),
-      nextSteps: recap.nextSteps.map((s) => scrubSecrets(s, knownSecrets)),
-    };
+    const safe = await summarizeSession(ai, workspace.name, raw, knownSecrets);
+    if (!safe) return null;
     const bodyWrapped = wrap(
       this.master(),
       Buffer.from(JSON.stringify(safe)),

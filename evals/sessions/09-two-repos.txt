@@ -1,0 +1,18 @@
+## shell history (last 200)
+cd ~/api && go test ./...
+cd ~/web && npm run dev &
+cd ~/api && go run ./cmd/server &
+curl localhost:8080/health
+cd ~/web && git commit -am "Call /health on load"
+## git
+### api
+6b6b6b6 Add /health (50 minutes ago)
+### web
+7c7c7c7 Call /health on load (10 minutes ago)
+ M src/App.tsx
+## recently changed files (8 h)
+api/cmd/server/main.go
+web/src/App.tsx
+## running
+   00:48:02 go run ./cmd/server
+   00:46:30 node /home/pocketdesk/web/node_modules/.bin/vite
