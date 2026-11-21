@@ -94,3 +94,38 @@ describe("buildContainerSpec options", () => {
     expect(names.homeVolume("a/b:c d")).toBe("pd-home-abcd");
   });
 });
+
+describe("RAM-only writable paths", () => {
+  it("makes the root filesystem read-only and puts /tmp, /var/tmp and /run in RAM", () => {
+    const spec = buildContainerSpec(req);
+    expect(spec.HostConfig.ReadonlyRootfs).toBe(true);
+    expect(Object.keys(spec.HostConfig.Tmpfs).sort()).toEqual(["/run", "/tmp", "/var/tmp"]);
+    expect(spec.HostConfig.Tmpfs["/tmp"]).toBe("rw,nosuid,nodev,size=512m,mode=1777");
+    for (const opts of Object.values(spec.HostConfig.Tmpfs)) {
+      expect(opts).toMatch(/nosuid/);
+      expect(opts).toMatch(/nodev/);
+      expect(opts).toMatch(/size=\d+m/);
+    }
+  });
+
+  it("uses the template's tmp size", () => {
+    const big = TemplateManifest.parse({ ...template, tmpMb: 2048 });
+    expect(buildContainerSpec({ ...req, template: big }).HostConfig.Tmpfs["/tmp"]).toContain(
+      "size=2048m",
+    );
+  });
+
+  it("binds the session's scratch volume only from the expected place", () => {
+    const ok = buildContainerSpec({ ...req, scratch: "/var/lib/pocketdesk/scratch-mnt/my-app" });
+    expect(ok.HostConfig.Binds).toContain("/var/lib/pocketdesk/scratch-mnt/my-app:/scratch:rw");
+    for (const scratch of [
+      "/etc",
+      "/var/lib/pocketdesk/scratch-mnt/other-ws",
+      "/x/scratch-mnt/../../etc",
+      "/var/lib/pocketdesk/mnt/my-app",
+    ]) {
+      expect(() => buildContainerSpec({ ...req, scratch })).toThrow();
+    }
+    expect(buildContainerSpec(req).HostConfig.Binds).toHaveLength(1);
+  });
+});

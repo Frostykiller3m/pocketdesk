@@ -11,6 +11,33 @@ export interface WorkspaceRequest {
   limits?: Partial<ResourceLimits>;
   /** Where /home/pocketdesk comes from. Defaults to the owner's named volume. */
   home?: HomeMount;
+  /** Host path of this session's encrypted scratch volume, bound at /scratch. */
+  scratch?: string;
+}
+
+export const SCRATCH_DIR = "/scratch";
+const SCRATCH_BIND_PATH = /^\/(?:[A-Za-z0-9_.-]+\/)*scratch-mnt\/[a-z0-9][a-z0-9-]{2,39}$/;
+
+function scratchBind(req: WorkspaceRequest): string[] {
+  if (!req.scratch) return [];
+  if (
+    !SCRATCH_BIND_PATH.test(req.scratch) ||
+    req.scratch.includes("..") ||
+    !req.scratch.endsWith(`/${req.workspaceId}`)
+  ) {
+    throw new Error("refusing to bind-mount an unexpected scratch path");
+  }
+  return [`${req.scratch}:${SCRATCH_DIR}:rw`];
+}
+
+/** RAM-backed writable paths. tmpfs pages are charged to the container's memory limit. */
+function tmpfsMounts(tmpMb: number): Record<string, string> {
+  const opts = (size: number, mode = "1777") => `rw,nosuid,nodev,size=${size}m,mode=${mode}`;
+  return {
+    "/tmp": opts(tmpMb),
+    "/var/tmp": opts(Math.max(16, Math.floor(tmpMb / 4))),
+    "/run": opts(64, "0755"),
+  };
 }
 
 /** Only these host paths may ever be bind-mounted: an owner's unlocked home under <dir>/mnt/. */
@@ -92,13 +119,15 @@ export function buildContainerSpec(req: WorkspaceRequest, opts: RuntimeOptions =
       CapDrop: ["ALL"],
       CapAdd: [] as string[],
       SecurityOpt: ["no-new-privileges:true"],
-      ReadonlyRootfs: false,
+      // Read-only image + tmpfs: nothing outside /home (and /scratch) is ever written to disk.
+      ReadonlyRootfs: true,
+      Tmpfs: tmpfsMounts(req.template.tmpMb),
       NetworkMode: names.network(req.workspaceId),
       NanoCpus: Math.round(limits.cpus * 1e9),
       Memory: limits.memoryMb * 1024 * 1024,
       MemorySwap: limits.memoryMb * 1024 * 1024, // no extra swap
       PidsLimit: PIDS_LIMIT,
-      Binds: [homeBind(req)],
+      Binds: [homeBind(req), ...scratchBind(req)],
       // Nothing else from the host: no Docker socket, no devices, no host namespaces.
       Devices: [],
       IpcMode: "private",

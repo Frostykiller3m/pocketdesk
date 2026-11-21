@@ -36,6 +36,16 @@ export const TemplateManifest = z.object({
   ports: z.array(z.number().int().min(1).max(65535)).default([]),
   startCommand: z.array(z.string()).min(1),
   limits: ResourceLimits.default({}),
+  /**
+   * RAM-backed scratch space. The root filesystem is read-only; /tmp, /var/tmp and /run are tmpfs
+   * (counted against the memory limit), so nothing outside the home folder touches disk.
+   */
+  tmpMb: z.number().int().min(16).max(16384).default(512),
+  /**
+   * Extra disk-backed scratch (e.g. big datasets) mounted at /scratch, encrypted with a throwaway
+   * key and destroyed when the workspace stops. 0 = none.
+   */
+  scratchGb: z.number().int().min(0).max(200).default(0),
 });
 export type TemplateManifest = z.infer<typeof TemplateManifest>;
 

@@ -4,7 +4,7 @@ Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or
 right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
 repo and recaps your last session; bring your own AI through MCP.
 
-> Status: **M2-T1 — encrypted home folders** done. Next: M2-T2 (temporary layer in RAM).
+> Status: **M2-T2 — session data in RAM** done. Next: M2-T3 (Burn workspace + wipe certificate).
 
 ## Quick start (dev)
 
@@ -39,6 +39,14 @@ Set `HOME_STORAGE=luks` for the worker (it needs root for `cryptsetup` and `moun
 home is a LUKS2 file that's only unlocked while one of their workspaces runs. Keep
 `VAULT_MASTER_KEY` safe and backed up: without it, encrypted homes can't be opened.
 The dev default `HOME_STORAGE=volume` is **not** encrypted at rest.
+
+## Host hardening (Linux hosts)
+
+```bash
+sudo infra/host-hardening.sh check   # or: apply
+```
+
+Turns off unencrypted swap and core dumps so RAM-only workspace data and keys never land on disk.
 
 ## Workspace firewall (Linux hosts)
 

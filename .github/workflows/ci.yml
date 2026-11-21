@@ -85,6 +85,8 @@ jobs:
           curl -sSL -o caddy.tgz https://github.com/caddyserver/caddy/releases/download/v2.10.2/caddy_2.10.2_linux_amd64.tar.gz
           tar xzf caddy.tgz caddy && sudo mv caddy /usr/local/bin/
       - run: apps/worker/test/build-itest-image.sh pocketdesk-itest/web:latest "$(command -v node)"
+      - name: Host hardening (swap, core dumps)
+        run: sudo infra/host-hardening.sh apply
       - name: Workspace firewall (isolation proof, then keep it on for the other e2e tests)
         run: |
           pnpm --filter @pocketdesk/worker build

@@ -16,7 +16,7 @@ for bin in /bin/sh /bin/sleep /usr/bin/id /bin/cat /usr/bin/touch "$@"; do
     [ -e "$ROOT$lib" ] || cp "$(readlink -f "$lib")" "$ROOT$lib"
   done
 done
-mkdir -p "$ROOT/home/pocketdesk" "$ROOT/tmp" && chmod 1777 "$ROOT/tmp"
+mkdir -p "$ROOT/home/pocketdesk" "$ROOT/tmp" "$ROOT/var/tmp" "$ROOT/run" && chmod 1777 "$ROOT/tmp" "$ROOT/var/tmp"
 printf 'FROM scratch\nCOPY . /\n' > "$DF"
 docker build -q -t "$TAG" -f "$DF" "$ROOT" >/dev/null
 echo "$TAG"

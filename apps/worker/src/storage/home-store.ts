@@ -1,5 +1,8 @@
 import { join } from "node:path";
+import { closeLuksVolume, HOME_UID, openLuksVolume, type LuksVolume } from "./luks.js";
 import { must, type Runner } from "./runner.js";
+
+export { HOME_UID };
 
 /** Where a user's home lives while their workspaces run. */
 export type HomeMount = { kind: "volume"; name: string } | { kind: "bind"; path: string };
@@ -11,8 +14,6 @@ export interface HomeStore {
   /** Called when the owner's last running workspace has stopped: lock the home. */
   release(ownerId: string): Promise<void>;
 }
-
-export const HOME_UID = 1000;
 
 export function safeOwner(ownerId: string): string {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(ownerId)) throw new Error("invalid owner id");
@@ -51,7 +52,7 @@ export class LuksHomeStore implements HomeStore {
     private readonly opts: { pbkdfMemoryKb?: number } = {},
   ) {}
 
-  paths(ownerId: string) {
+  paths(ownerId: string): LuksVolume {
     const o = safeOwner(ownerId);
     return {
       image: join(this.dir, "homes", `${o}.luks`),
@@ -84,71 +85,16 @@ export class LuksHomeStore implements HomeStore {
 
   /** Unmount and lock. Safe to call when already closed. */
   async close(ownerId: string): Promise<void> {
-    const p = this.paths(ownerId);
-    if (await this.isMounted(p.mount)) await must(this.run, "umount", [p.mount]);
-    if ((await this.run("cryptsetup", ["status", p.mapper])).code === 0) {
-      await must(this.run, "cryptsetup", ["close", p.mapper]);
-    }
+    await closeLuksVolume(this.run, this.paths(ownerId));
   }
 
   private async isMounted(path: string): Promise<boolean> {
     return (await this.run("mountpoint", ["-q", path])).code === 0;
   }
 
-  private async openAndMount(p: ReturnType<LuksHomeStore["paths"]>, key: Buffer, sizeGb: number) {
+  private async openAndMount(p: LuksVolume, key: Buffer, sizeGb: number) {
     await must(this.run, "mkdir", ["-p", "-m", "0700", join(this.dir, "homes")]);
     await must(this.run, "mkdir", ["-p", "-m", "0755", p.mount]);
-
-    const exists = (await this.run("test", ["-f", p.image])).code === 0;
-    if (!exists) {
-      await must(this.run, "truncate", ["-s", `${sizeGb}G`, p.image]);
-      await must(this.run, "chmod", ["0600", p.image]);
-      await must(
-        this.run,
-        "cryptsetup",
-        [
-          "luksFormat",
-          "--type",
-          "luks2",
-          "--batch-mode",
-          "--cipher",
-          "aes-xts-plain64",
-          "--key-size",
-          "512",
-          "--pbkdf",
-          "argon2id",
-          ...(this.opts.pbkdfMemoryKb ? ["--pbkdf-memory", String(this.opts.pbkdfMemoryKb)] : []),
-          "--key-file",
-          "-",
-          p.image,
-        ],
-        key,
-      );
-    }
-
-    // cryptsetup attaches a loop device for the file automatically (and frees it on close).
-    await must(
-      this.run,
-      "cryptsetup",
-      ["open", "--type", "luks2", "--key-file", "-", p.image, p.mapper],
-      key,
-    );
-    try {
-      const hasFs = (await this.run("blkid", ["-o", "value", "-s", "TYPE", p.device])).code === 0;
-      if (!hasFs) {
-        await must(this.run, "mkfs.ext4", [
-          "-q",
-          "-m",
-          "0",
-          "-E",
-          `root_owner=${HOME_UID}:${HOME_UID}`,
-          p.device,
-        ]);
-      }
-      await must(this.run, "mount", ["-o", "nodev,nosuid", p.device, p.mount]);
-    } catch (err) {
-      await this.run("cryptsetup", ["close", p.mapper]); // never leave it unlocked on failure
-      throw err;
-    }
+    await openLuksVolume(this.run, p, key, sizeGb, this.opts);
   }
 }

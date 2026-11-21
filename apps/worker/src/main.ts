@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { buildServer } from "./server.js";
 import { LuksHomeStore, VolumeHomeStore, type HomeStore } from "./storage/home-store.js";
 import { makeRunner } from "./storage/runner.js";
+import { LuksScratchStore } from "./storage/scratch-store.js";
 import { DockerRuntime } from "./workspaces/runtime.js";
 import { WorkspaceService } from "./workspaces/service.js";
 import { loadTemplates } from "./workspaces/templates.js";
@@ -14,17 +15,19 @@ const templatesDir =
 const templates = await loadTemplates(templatesDir);
 const docker = new DockerRuntime();
 const homeStorage = process.env.HOME_STORAGE === "luks" ? "luks" : "volume";
+const runner = makeRunner({ sudo: process.env.HOME_STORE_SUDO === "1" });
 const homes: HomeStore =
   homeStorage === "luks"
-    ? new LuksHomeStore(
-        makeRunner({ sudo: process.env.HOME_STORE_SUDO === "1" }),
-        process.env.HOME_STORE_DIR,
-      )
+    ? new LuksHomeStore(runner, process.env.HOME_STORE_DIR)
     : new VolumeHomeStore((name, owner) => docker.ensureVolume(name, owner));
+// Encrypted per-session scratch needs LUKS too.
+const scratch =
+  homeStorage === "luks" ? new LuksScratchStore(runner, process.env.HOME_STORE_DIR) : undefined;
 const service = new WorkspaceService(docker, homes, {
   imagePrefix: process.env.IMAGE_PREFIX ?? "pocketdesk",
   imageTag: process.env.IMAGE_TAG ?? "latest",
   edgeContainer: process.env.EDGE_CONTAINER || undefined,
+  scratch,
 });
 
 const app = buildServer({

@@ -100,9 +100,47 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
     expect(denied).toContain("DENIED");
   });
 
+  it("has a read-only root and RAM-only /tmp, so nothing reaches the container's disk layer", async () => {
+    const rofs = await exec(containerId, [
+      "/bin/sh",
+      "-c",
+      "/usr/bin/touch /bin/x 2>&1 || echo READONLY",
+    ]);
+    expect(rofs).toContain("READONLY");
+    const mounts = await exec(containerId, ["/bin/cat", "/proc/mounts"]);
+    for (const p of ["/tmp", "/var/tmp", "/run"]) {
+      expect(mounts).toMatch(new RegExp(`^tmpfs ${p} tmpfs .*size=`, "m"));
+    }
+    await exec(containerId, [
+      "/bin/sh",
+      "-c",
+      "echo secret > /tmp/session.txt && echo hi > /var/tmp/x",
+    ]);
+    expect(await exec(containerId, ["/bin/cat", "/tmp/session.txt"])).toBe("secret");
+    // The container's own (disk) layer may at most contain empty tmpfs mount points; never files.
+    // Docker answers "null" when the layer is untouched; dockerode may hand that back as raw bytes.
+    const raw: unknown = await docker.getContainer(containerId).changes();
+    const parsed: unknown = Buffer.isBuffer(raw) ? JSON.parse(raw.toString() || "null") : raw;
+    const diff = (parsed ?? []) as { Path: string }[];
+    const mountPoints = new Set(["/tmp", "/var", "/var/tmp", "/run"]);
+    expect(diff.filter((c) => !mountPoints.has(c.Path))).toEqual([]);
+  });
+
   it("is idempotent: starting again reuses the same container", async () => {
     const again = await svc.start({ workspaceId: WS, ownerId: OWNER, template });
     expect(again.containerId).toBe(containerId);
+  });
+
+  it("forgets /tmp across a restart", async () => {
+    await svc.stop(WS);
+    const res = await svc.start({ workspaceId: WS, ownerId: OWNER, template });
+    containerId = res.containerId;
+    const out = await exec(containerId, [
+      "/bin/sh",
+      "-c",
+      "/bin/cat /tmp/session.txt 2>&1 || echo GONE",
+    ]);
+    expect(out).toContain("GONE");
   });
 
   it("stop removes the container and network but keeps the home volume", async () => {

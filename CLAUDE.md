@@ -79,6 +79,13 @@ longer than `MAX_RUNTIME_HOURS` (8).
   `/dev/mapper/pdhome-<owner>` and mounted at `<dir>/mnt/<owner>` (nodev,nosuid) only while one of
   their workspaces runs, then bind-mounted to `/home/pocketdesk`. Locked when the owner's last
   workspace stops. `HOME_STORAGE=volume` (dev, Docker Desktop) is a plain, unencrypted volume.
+- **Nothing outside home touches disk**: workspace containers run with a read-only root
+  filesystem; `/tmp`, `/var/tmp` and `/run` are size-limited tmpfs (template `tmpMb`, charged
+  to the memory limit). Templates needing big scratch set `scratchGb`: the worker creates
+  `/scratch` as a per-session LUKS2 volume whose random key is zeroed right after unlocking, and
+  destroys it (close, `luksErase`, delete) on stop. Needs `HOME_STORAGE=luks`.
+  `infra/host-hardening.sh check|apply` turns off unencrypted swap and core dumps on the host.
+  Tools that write outside `~`, `/tmp` or `/scratch` fail by design — install into `~`.
 - **Home keys**: web creates a random 32-byte key per user, stores it wrapped (AES-256-GCM,
   `apps/web/lib/crypto/wrap.ts`, user-bound associated data) with `VAULT_MASTER_KEY` in
   `user.home_key_wrapped`, and sends it base64 to the worker only in the start request. The
