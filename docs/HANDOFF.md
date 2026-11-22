@@ -1,6 +1,6 @@
 # Handoff: continuing Pocketdesk in Claude Code
 
-Built so far (M0–M6) in a Claude cowork session; continue with Claude Code using `/task <id>`.
+Built so far (M0–M7) in a Claude cowork session; continue with Claude Code using `/task <id>`.
 
 ## Status
 
@@ -13,7 +13,7 @@ Built so far (M0–M6) in a Claude cowork session; continue with Claude Code usi
 | M4 PWA, push, QR login, Lab mode             | done                                    |
 | M5 Bring your own AI (MCP + OAuth)           | done                                    |
 | M6 Host installer, tunnel, templates         | done (T5 Rust worker deferred)          |
-| M7 Hardening, E2E, evals                     | **next**: `/task M7-T1`                 |
+| M7 Hardening, E2E, evals                     | **next**: `/task M8-T1`                 |
 | M8 Release, docs, demo, submit               | to do                                   |
 
 Tests at handoff: 278 unit, 16 real-Docker, e2e lifecycle 38/38, routing 13/13, isolation 13/13,
@@ -58,7 +58,7 @@ Sign in with any email; the magic link is in `docker compose -f infra/docker-com
 ## How to continue
 
 ```text
-/task M7-T1
+/task M8-T1
 ```
 
 Claude Code reads CLAUDE.md + the task, plans, builds, proves it with tests, and merges. One task
