@@ -1,92 +1,109 @@
 # Pocketdesk
 
-Your workspace on any computer. Sign in on a lab or café PC, code in VS Code or a Linux desktop
-right in the browser, log out, and leave nothing behind. Claude sets up environments from a GitHub
-repo and recaps your last session; bring your own AI through MCP.
+**Your workspace, on any computer. Leaves nothing behind.**
 
-> Status: **M0–M2 done.** Next: M3 (Claude features). Plan: [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) · Handoff: [docs/HANDOFF.md](docs/HANDOFF.md)
+Sign in on a lab or café PC by scanning a QR code with your phone. Code in VS Code or a full
+Linux desktop in the browser. When you log out, nothing of yours stays on that computer. Claude
+reads a GitHub repo and proposes its setup, explains the code, and recaps where you left off. You
+can also bring your own AI (Claude, Cursor, VS Code) through MCP. It runs free on your own PC
+behind a Cloudflare Tunnel.
 
-![Dashboard](docs/screenshots/dashboard.png)
+| Lab PC                                       | Your phone                                              | Claude sets it up                                 |
+| -------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| ![QR sign-in](docs/screenshots/qr-login.png) | ![Approve on phone](docs/screenshots/phone-approve.png) | ![Proposal](docs/screenshots/claude-proposal.png) |
 
-## Quick start (dev)
+| Where you left off                   | Burn, with a signed certificate        |
+| ------------------------------------ | -------------------------------------- |
+| ![Recap](docs/screenshots/recap.png) | ![Burned](docs/screenshots/burned.png) |
+
+<sub>Screenshots from the automated end-to-end test (`test/e2e-journey.sh`), which uses stand-ins
+for GitHub and Claude.</sub>
+
+## What it does
+
+- **QR sign-in + Lab mode.** Scan, approve on your phone, and the lab PC is signed in within seconds. On a
+  shared computer the session cookie dies with the browser. Nothing is cached, and there's no
+  offline data, service worker or install prompt. Signing out wipes the browser: an automated
+  audit of a real Chrome profile finds 0 leftovers ([docs/no-trace.md](docs/no-trace.md)).
+- **Workspaces.** Python data science, Node web, Rust, or an XFCE desktop with VS Code,
+  LibreOffice and GIMP. Each is a locked-down container: read-only root, no capabilities, gVisor,
+  its own network, and a firewall from your LAN.
+- **Claude in the loop.**
+  - **New from GitHub repo:** Claude reads the repo and proposes packages, setup and ports. You
+    review every command, and risky ones are flagged.
+  - **Fix with Claude** when a setup fails.
+  - **About:** a 5-line tour of the repo.
+  - **Recaps:** when a workspace stops, a short "where you left off" with secrets removed first.
+- **Bring your own AI (MCP).** Claude Desktop, Claude Code, Cursor or VS Code connect to `/mcp`
+  with OAuth. They can read files, run commands, take snapshots and restore them. Risky actions
+  need your approval (in the client, or as a push to your phone). Secrets never come back to the
+  AI. [docs/mcp.md](docs/mcp.md)
+- **Your data, encrypted, and gone when you say so.** Each home folder is a LUKS2 volume with its
+  own key, and secrets live in a vault. **Burn** destroys the key (crypto-shredding) and gives
+  you a signed wipe certificate. A forensic test (run in CI) then reads the raw disk looking for your data.
+  [SECURITY.md](SECURITY.md)
+- **Free hosting.** One script installs it on Ubuntu or Windows (WSL2), and Cloudflare Tunnel
+  makes it reachable from anywhere. No open ports, no static IP. [docs/host.md](docs/host.md)
+
+## Try it locally (dev)
 
 Requirements: Node 20+, pnpm 10 (`corepack enable`), Docker 24+.
 
 ```bash
 pnpm install
-cp .env.example .env        # dev defaults; never commit real secrets
-pnpm dev                    # Postgres, MinIO, Caddy, web, worker
+cp .env.example .env          # dev defaults; never commit real secrets
+pnpm dev                      # Postgres, MinIO, Caddy, web, worker
+docker build -t pocketdesk/python-ds templates/python-ds
 ```
 
-Database migrations run automatically (the one-shot `migrate` service) before web starts.
-To run them by hand: `DATABASE_URL=postgresql://pocketdesk:pocketdesk@localhost:5432/pocketdesk pnpm --filter @pocketdesk/web db:migrate`.
+Open <https://pocketdesk.localhost> (accept Caddy's local certificate). Sign in with any email;
+the magic link is printed in `docker compose -f infra/docker-compose.dev.yml logs -f web`. Set
+`ANTHROPIC_API_KEY` in `.env` (or as a secret in the app) to turn on the Claude features.
 
-Open <https://pocketdesk.localhost> (workspaces are served from <https://ws.pocketdesk.localhost>) (accept Caddy's local certificate the first time) and sign in:
-
-- **Email:** enter any address; the magic link is printed in the web container's logs
-  (`docker compose -f infra/docker-compose.dev.yml logs -f web`).
-- **GitHub:** create an OAuth app (callback `https://pocketdesk.localhost/api/auth/callback/github`)
-  and set `GITHUB_ID` / `GITHUB_SECRET` in `.env`.
-
-- Web health: <https://pocketdesk.localhost/api/health>
-- MinIO console: <http://127.0.0.1:9001>
-- Stop: `pnpm dev:down`
-
-Without Docker (quick UI work): `pnpm --filter @pocketdesk/core build && pnpm dev:local`
-→ web on :3000, worker on :4000 (set `WORKER_TOKEN` in your shell).
-
-## Encrypted homes (Linux hosts)
-
-Set `HOME_STORAGE=luks` for the worker (it needs root for `cryptsetup` and `mount`). Each user's
-home is a LUKS2 file that's only unlocked while one of their workspaces runs. Keep
-`VAULT_MASTER_KEY` safe and backed up: without it, encrypted homes can't be opened.
-The dev default `HOME_STORAGE=volume` is **not** encrypted at rest.
-
-## Host hardening (Linux hosts)
+## Host it (free)
 
 ```bash
-sudo infra/host-hardening.sh check   # or: apply
+sudo infra/host/install-host.sh --domain pd.example.com --tunnel-token <cloudflare-token>
 ```
 
-Turns off unencrypted swap and core dumps so RAM-only workspace data and keys never land on disk.
+See [docs/host.md](docs/host.md). It covers Windows/WSL2, the tunnel's two hostnames, and
+updates. Tagged releases ship prebuilt images with build provenance: `--release images.env`.
 
-## Workspace firewall (Linux hosts)
-
-Run once per boot (and after Docker restarts) so workspaces can't reach your machine, your LAN or
-cloud metadata:
-
-```bash
-sudo infra/iptables-workspaces.sh apply     # status | remove
-```
-
-Docker Desktop (Windows/macOS) can't use this; that's fine for local development, not for hosting.
-
-## Worker API (internal, needs `Authorization: Bearer $WORKER_TOKEN`)
-
-| Method | Path                       | Body                             | Result                                                  |
-| ------ | -------------------------- | -------------------------------- | ------------------------------------------------------- |
-| POST   | `/v1/workspaces/:id/start` | `{ ownerId, template, limits? }` | `{ workspaceId, containerId, runtime, upstream }`       |
-| POST   | `/v1/workspaces/:id/stop`  | —                                | 204                                                     |
-| GET    | `/v1/workspaces/:id`       | —                                | `{ workspaceId, state: running \| stopped \| missing }` |
-
-Build the python-ds image before starting one: `docker build -t pocketdesk/python-ds templates/python-ds`.
-
-## Checks (same as CI)
-
-```bash
-pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
-```
-
-## Layout
+## How it's built
 
 ```text
-apps/web        Next.js PWA: dashboard, auth, API
-apps/worker     Docker lifecycle, builds, encrypted volumes, wipe (internal only)
-apps/web/mcp    Remote MCP server (/mcp) for bring-your-own-AI, inside the web app
-packages/core   Shared zod schemas and safety checks
-templates       Workspace templates (Dockerfile + pocketdesk.json)
-infra           docker compose, Caddyfile, host scripts
-evals           Config, recap, red-team and isolation evals
+apps/web        Next.js 14 PWA: dashboard, auth (Auth.js + QR), API, OAuth server, MCP at /mcp
+apps/worker     Fastify: Docker lifecycle, image builds, LUKS homes, wipe, snapshots (internal)
+packages/core   Shared zod schemas and the risky-command denylist
+templates       python-ds, node-web, rust, desktop (Dockerfile + pocketdesk.json)
+infra           Caddy (two origins), compose files, firewall, hardening, host installer
+evals           Repo/recap evals, red team, no-trace audits, isolation probe
+test            End-to-end: lifecycle, routing, isolation, recovery, PWA, QR, MCP, journey
 ```
 
-See `CLAUDE.md` for architecture rules and the per-task workflow.
+Two origins keep workspace code away from the app: the app runs on `pd.example.com`, workspaces
+on `ws.pd.example.com/ws/<id>/`, and Caddy forward-auth checks every request. Decisions and rules
+are in [CLAUDE.md](CLAUDE.md); the build plan is in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+
+## Tests
+
+```bash
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm test   # ~400 unit tests
+DOCKER_TESTS=1 pnpm test                                        # + real Docker
+test/e2e-journey.sh                                             # full journey in a browser
+pnpm eval                                                       # Claude evals -> evals/results.md
+```
+
+CI also runs:
+
+- encrypted homes and a raw-disk recovery attempt;
+- the firewall and isolation probes;
+- the host installer on a fresh machine;
+- every template under the real security settings;
+- the PWA, QR, MCP and no-trace browser tests;
+- the Windows no-trace audit.
+
+## Status
+
+v0.1, built for Anthropic's project submission. Things that need a real environment are listed in
+[docs/HANDOFF.md](docs/HANDOFF.md): a real Claude key for the evals, a real host, phones.
