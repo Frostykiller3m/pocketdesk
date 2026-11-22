@@ -21,14 +21,14 @@ browser suites: PWA, QR sign-in + Lab mode, MCP/OAuth (incl. the official MCP In
 
 ## Verify first (things the build sandbox couldn't run)
 
-1. **Push to GitHub and check CI.** Most important: `luks` + `recovery` (encrypted homes end to
-   end), `host-install` (the real installer), `templates` (builds python-ds, node-web, rust,
-   desktop; the desktop/KasmVNC one is the most likely to need a fix). The `templates` job
-   prints download sha256s you can pin as build args.
+1. ~~Push to GitHub and check CI.~~ Done 2026-11-22: every job green, including luks,
+   recovery, host-install (with gVisor through the pinned key) and all four templates, on
+   ubuntu-latest (26.04) and 24.04. Template downloads are pinned by sha256. The `release.yml`
+   action bumps are only exercised by the first tag.
 2. **Real Claude calls.** Add `ANTHROPIC_API_KEY` (and `ANTHROPIC_MODEL` if you want another
    model) and try: New workspace from a GitHub repo, "Fix with Claude", a recap, "About".
 3. **On a real host:** `sudo infra/host/install-host.sh --domain <yours> --tunnel-token <t>`
-   (see `docs/host.md`). First run asks you to pin gVisor's key fingerprint.
+   (see `docs/host.md`). gVisor's key fingerprint is already pinned in `infra/host/pins.env`.
 4. **Phone + lab PC:** install the PWA, QR sign-in, Lab mode sign-out, push notifications.
 5. **MCP:** `claude mcp add --transport http pocketdesk https://<host>/mcp` (see `docs/mcp.md`).
 
