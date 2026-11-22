@@ -129,7 +129,7 @@ jobs:
           NODE_PATH="$(npm root -g)" node test/pwa-check.mjs
           NODE_PATH="$(npm root -g)" node test/e2e-qr.mjs
           INSPECTOR=1 node test/e2e-mcp.mjs
-          node test/e2e-no-trace.mjs
+          NODE_PATH="$(npm root -g)" node test/e2e-no-trace.mjs
           pkill -f next-server || true
       - name: Full user journey in a browser (headless, then headed under Xvfb)
         env:
