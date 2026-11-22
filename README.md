@@ -82,8 +82,10 @@ test            End-to-end: lifecycle, routing, isolation, recovery, PWA, QR, MC
 ```
 
 Two origins keep workspace code away from the app: the app runs on `pd.example.com`, workspaces
-on `ws.pd.example.com/ws/<id>/`, and Caddy forward-auth checks every request. Decisions and rules
-are in [CLAUDE.md](CLAUDE.md); the build plan is in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+on `ws.pd.example.com/ws/<id>/`, and Caddy forward-auth checks every request. The full tour
+(sign-in, a workspace's life, keys, Claude, MCP, testing) is in
+[docs/how-it-works.md](docs/how-it-works.md). Decisions and rules are in [CLAUDE.md](CLAUDE.md);
+the build plan is in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 ## Tests
 

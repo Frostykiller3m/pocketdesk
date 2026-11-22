@@ -55,10 +55,9 @@ git clone https://github.com/<you>/pocketdesk.git && cd pocketdesk
 sudo infra/host/install-host.sh --domain pd.example.com --tunnel-token <token>
 ```
 
-The first run stops once and asks you to pin gVisor's signing key. It prints the fingerprint.
-Check it against <https://gvisor.dev/docs/user_guide/install/>, put it in
-`infra/host/pins.env` as `GVISOR_KEY_FPR=`, and run the installer again. Docker's key is already
-pinned.
+Docker's and gVisor's apt signing keys are pinned by fingerprint in `infra/host/pins.env`. If a
+vendor rotates its key, the installer stops with "fingerprint mismatch" and prints the new one:
+check it against the vendor's docs, update the pin, and run the installer again.
 
 The installer:
 
