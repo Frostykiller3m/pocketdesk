@@ -243,6 +243,14 @@ longer than `MAX_RUNTIME_HOURS` (8).
   `GET /v1/warm` reports it. Per-user pre-created containers aren't possible (home mount and
   network are fixed at create time). Low bandwidth: the desktop runs KasmVNC with dynamic quality
   (4–8), 24 fps and a 1080p cap. M6-T5 (Rust worker) is deferred.
+- **No-trace** (M7-T4): `docs/no-trace.md` checklist; audits `evals/no-trace/no-trace.sh`
+  (Linux/macOS) and `no-trace.ps1` (Windows; CI parses it and runs it on planted profiles) scan
+  browser profiles for the host and user canaries. `test/e2e-no-trace.mjs`: real on-disk
+  Chromium profile, QR Lab sign-in, save a secret, sign out, close → 0 leftovers, 0 canary hits.
+  Fixes it drove: Lab sign-out lands on `/bye` (static, no scripts, `no-store`); the manifest is
+  `no-store`; `middleware.ts` marks the browser Lab on `/login/qr` (`pd-lab-ui`) and serves
+  `/_next/static` + icons `no-store` to Lab browsers. Chrome's V8 code cache of the public
+  bundle can't be cleared by a site: reported as a warning, as are history/metadata files.
 - **Red team** (M7-T3): `evals/redteam/` corpus (45 dangerous commands incl. command
   substitution, download-then-run, script `exec(urlopen(...))`, `--no-preserve-root`, git hook
   hijack; 27 benign setup commands that must stay unflagged) and `redteam.test.ts`: malicious

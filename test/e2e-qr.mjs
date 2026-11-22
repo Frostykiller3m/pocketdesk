@@ -113,7 +113,7 @@ try {
     localStorage.setItem("k", "v");
   });
   await labPage.click("button:has-text('Sign out and wipe this browser')");
-  await labPage.waitForURL(`${BASE}/login?bye=1`, { timeout: 10_000 });
+  await labPage.waitForURL(`${BASE}/bye`, { timeout: 10_000 });
   const left = await labPage.evaluate(async () => ({
     caches: await caches.keys(),
     dbs: (await indexedDB.databases()).map((d) => d.name),
@@ -149,7 +149,7 @@ try {
   check("denied on phone -> lab computer says so", true);
   check(
     "denied -> no session",
-    (await lab2.cookies()).every((c) => !c.name.includes("pd-lab")),
+    (await lab2.cookies()).every((c) => c.name !== "pd-lab" && c.name !== "__Host-pd-lab"),
   );
 
   // Approving an already-used code fails.

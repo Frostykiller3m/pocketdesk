@@ -14,7 +14,7 @@ export default async function QrLoginPage() {
         <p className="mt-1 text-sm text-zinc-600">
           Open Pocketdesk on your phone, tap <b>Scan to sign in</b>, and point it at this code. This
           computer gets a Lab-mode session: nothing is remembered after you sign out or close the
-          browser.
+          browser. Tip: a Guest or InPrivate window doesn&apos;t keep history either.
         </p>
       </div>
       <QrLogin />

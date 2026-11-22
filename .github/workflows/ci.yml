@@ -124,11 +124,12 @@ jobs:
           npm i -g playwright@1 && npx playwright install --with-deps chromium
           (cd apps/web && DB_PREPARE=0 AUTH_SECRET=ci-secret-ci-secret-ci-secret-ci-secret \
             AUTH_URL=http://localhost:3000 PUBLIC_URL=http://localhost:3000 NODE_ENV=production \
-            REAPER=0 npx next start -p 3000 &)
+            REAPER=0 VAULT_MASTER_KEY="$(openssl rand -base64 32)" npx next start -p 3000 &)
           for _ in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/offline && break; sleep 1; done
           NODE_PATH="$(npm root -g)" node test/pwa-check.mjs
           NODE_PATH="$(npm root -g)" node test/e2e-qr.mjs
           INSPECTOR=1 node test/e2e-mcp.mjs
+          node test/e2e-no-trace.mjs
           pkill -f next-server || true
       - name: Full user journey in a browser (headless, then headed under Xvfb)
         env:
@@ -232,3 +233,25 @@ jobs:
         with:
           name: eval-results
           path: evals/results.md
+
+  no-trace-windows:
+    # The PowerShell audit parses, finds a planted leftover and a canary, and passes a clean profile.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\evals\no-trace\no-trace.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+          $clean = New-Item -ItemType Directory "$env:RUNNER_TEMP\clean\Default\Code Cache\js" -Force
+          Set-Content "$clean\a_0" "x https://pd.example.com/_next/static/chunks/a.js x"
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\clean\Default" -Force | Out-Null
+          Set-Content "$env:RUNNER_TEMP\clean\Default\History" "https://pd.example.com/dashboard"
+          ./evals/no-trace/no-trace.ps1 -PocketdeskHost pd.example.com -Canaries "me@example.com" -Profiles "$env:RUNNER_TEMP\clean"
+          if ($LASTEXITCODE -ne 0) { throw "clean profile should pass" }
+          $dirty = New-Item -ItemType Directory "$env:RUNNER_TEMP\dirty\Default\Local Storage\leveldb" -Force
+          Set-Content "$dirty\000003.log" "_https://pd.example.com me@example.com"
+          ./evals/no-trace/no-trace.ps1 -PocketdeskHost pd.example.com -Canaries "me@example.com" -Profiles "$env:RUNNER_TEMP\dirty"
+          if ($LASTEXITCODE -ne 1) { throw "dirty profile should fail" }
+          exit 0

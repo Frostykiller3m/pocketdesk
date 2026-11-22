@@ -37,7 +37,7 @@ export function LabSignOut() {
       disabled={busy}
       onClick={() => {
         setBusy(true);
-        void wipeBrowser().finally(() => window.location.replace("/login?bye=1"));
+        void wipeBrowser().finally(() => window.location.replace("/bye"));
       }}
       className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white hover:bg-zinc-700 disabled:opacity-50"
     >

@@ -12,6 +12,11 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // Never kept in the HTTP cache (a signed-out lab computer shouldn't hold it either).
+        source: "/manifest.webmanifest",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
