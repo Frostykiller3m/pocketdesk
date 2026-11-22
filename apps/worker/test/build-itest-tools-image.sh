@@ -33,6 +33,7 @@ COPY git /usr/bin/git
 COPY --chown=0:0 apt-get /tmp/unused
 DF
 docker build -q -t "$TAG" "$DIR" >/dev/null
-# /var/lib/fake-apt must exist and be writable by root at build time
-printf 'FROM %s\nUSER 0\nRUN mkdir -p /var/lib/fake-apt\n' "$TAG" | docker build -q -t "$TAG" - >/dev/null
+# /var/lib/fake-apt must exist and be writable by root at build time. Numeric user AND group:
+# the image has no /etc/passwd, and newer Docker refuses a bare "USER 0" it can't look up.
+printf 'FROM %s\nUSER 0:0\nRUN mkdir -p /var/lib/fake-apt\n' "$TAG" | docker build -q -t "$TAG" - >/dev/null
 echo "$TAG"

@@ -55,8 +55,13 @@ for (const name of wanted) {
     const ip = Object.values(info.NetworkSettings.Networks)[0].IPAddress;
     let up = false;
     while (Date.now() - t0 < 20_000 && !up) {
+      // Cancel the body: an unread body on a socket the server then closes (KasmVNC does) trips
+      // an internal assertion in Node 22's undici and kills the process.
       up = await fetch(`http://${ip}:${t.uiPort}/`, { signal: AbortSignal.timeout(1000) }).then(
-        (r) => r.status < 500,
+        async (r) => {
+          await r.body?.cancel().catch(() => undefined);
+          return r.status < 500;
+        },
         () => false,
       );
       if (!up) await new Promise((r) => setTimeout(r, 300));

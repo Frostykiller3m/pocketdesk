@@ -183,8 +183,12 @@ try {
 
   // Optional: the official MCP Inspector (CLI mode) connects with the same token.
   if (process.env.INSPECTOR === "1") {
-    const { execFileSync } = await import("node:child_process");
-    const out = execFileSync(
+    // Async, not execFileSync: blocking the event loop while npx downloads and runs lets the
+    // server's keep-alive close our pooled socket unnoticed, and the next fetch then reuses it
+    // ("other side closed").
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const { stdout: out } = await promisify(execFile)(
       "npx",
       [
         "-y",
