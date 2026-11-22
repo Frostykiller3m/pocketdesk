@@ -8,7 +8,11 @@ import type { Db } from "../db/client";
 import { workspaces } from "../db/schema";
 import { BuildFailed, type WorkerApi } from "./worker-client";
 
-export const MAX_WORKSPACES_PER_USER = 5;
+/** Per user; a public demo can lower it with MAX_WORKSPACES_PER_USER. */
+export const MAX_WORKSPACES_PER_USER = Math.max(
+  1,
+  Number(process.env.MAX_WORKSPACES_PER_USER ?? 5) || 5,
+);
 
 export const CreateInput = z.object({
   name: z.string().trim().min(1).max(40),

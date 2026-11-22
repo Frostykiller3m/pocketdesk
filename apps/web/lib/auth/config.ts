@@ -4,6 +4,7 @@ import type { EmailConfig } from "next-auth/providers/email";
 import GitHub from "next-auth/providers/github";
 import type { Db } from "../db/client";
 import { accounts, sessions, users, verificationTokens } from "../db/schema";
+import { isAllowedEmail } from "./allowlist";
 import { recordAudit, revokeAllSessions } from "./audit";
 import { emailSignInEnabled, sendVerificationRequest } from "./email";
 
@@ -42,6 +43,10 @@ export function buildAuthConfig(db: Db, env: NodeJS.ProcessEnv = process.env): N
     pages: { signIn: "/login", verifyRequest: "/login?sent=1" },
     trustHost: true,
     callbacks: {
+      // Invite-only demos: refuse sign-in (and magic links) for addresses not on ALLOWED_EMAILS.
+      signIn({ user }) {
+        return isAllowedEmail(user.email, env.ALLOWED_EMAILS);
+      },
       session({ session, user }) {
         if (session.user && user) session.user.id = user.id;
         return session;

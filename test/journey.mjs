@@ -19,19 +19,32 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
 };
 const shot = (page, name) =>
-  page.screenshot({ path: `${SHOTS}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
+  page.screenshot({
+    path: `${SHOTS}/${String(++n).padStart(2, "0")}-${name}.png`,
+    fullPage: !process.env.RECORD_DIR,
+  });
 
 const browser = await chromium.launch({
   headless: process.env.HEADED !== "1",
   slowMo: Number(process.env.SLOWMO ?? 0),
 });
 const opts = { ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } };
-const lab = await browser.newContext(opts);
+// RECORD_DIR=<dir>: also record videos of the lab PC and the phone, plus step timestamps
+// (marks.json), for the demo video (docs/demo/make-video.sh).
+const REC = process.env.RECORD_DIR;
+const lab = await browser.newContext({
+  ...opts,
+  ...(REC ? { recordVideo: { dir: `${REC}/raw`, size: { width: 1280, height: 900 } } } : {}),
+});
 const phone = await browser.newContext({
   ...opts,
   viewport: { width: 390, height: 844 },
   isMobile: true,
+  ...(REC ? { recordVideo: { dir: `${REC}/raw`, size: { width: 390, height: 844 } } } : {}),
 });
+const marks = [];
+let T0 = Date.now();
+const mark = (name, phase) => marks.push({ name, phase, t: (Date.now() - T0) / 1000 });
 await phone.addCookies([
   {
     name: "__Secure-authjs.session-token",
@@ -44,8 +57,11 @@ await phone.addCookies([
 ]);
 const step = async (name, fn) => {
   const t0 = Date.now();
+  mark(name, "start");
   try {
     await fn();
+    if (REC) await new Promise((r) => setTimeout(r, 1500)); // a settled frame to end the scene on
+    mark(name, "end");
     check(`${name} (${Date.now() - t0} ms)`, true);
   } catch (err) {
     check(name, false, String(err).split("\n")[0]);
@@ -54,6 +70,7 @@ const step = async (name, fn) => {
 };
 
 const pc = await lab.newPage();
+T0 = Date.now(); // both recordings start about now
 // Any request the browser gives up on is a bug worth seeing (navigations aside).
 pc.on("requestfailed", (r) => {
   if (r.failure()?.errorText !== "net::ERR_ABORTED")
@@ -129,15 +146,19 @@ try {
       .trim();
     execSync(`echo "${ip} pd-ws-${wsId} # pocketdesk-journey" | sudo tee -a /etc/hosts >/dev/null`);
     await new Promise((r) => setTimeout(r, 6000)); // Caddy re-reads /etc/hosts every 5 s
-    const [ws] = await Promise.all([
-      lab.waitForEvent("page"),
-      row()
-        .locator("a:has-text('Open')")
-        .click({ modifiers: ["Shift"] }),
-    ]).catch(async () => [null]);
+    const [ws] = REC
+      ? [null]
+      : await Promise.all([
+          lab.waitForEvent("page"),
+          row()
+            .locator("a:has-text('Open')")
+            .click({ modifiers: ["Shift"] }),
+        ]).catch(async () => [null]);
     const page = ws ?? pc;
     if (!ws) await pc.goto(`${BASE}/api/workspaces/${wsId}/open`);
     await page.locator("text=workspace ui").waitFor({ timeout: 15_000 });
+    mark("workspace ui", "shown");
+    if (REC) await page.waitForTimeout(1200);
     if (!page.url().startsWith(`https://ws.${HOST}/ws/${wsId}/`))
       throw new Error(`landed on ${page.url()}`);
     await shot(page, "workspace");
@@ -191,7 +212,18 @@ try {
 } catch {
   await shot(pc, "failure").catch(() => undefined);
 } finally {
+  const labVideo = await pc.video()?.path();
+  const phoneVideo = await mobile.video()?.path();
+  await lab.close();
+  await phone.close();
   await browser.close();
+  if (REC) {
+    const { copyFileSync, writeFileSync } = await import("node:fs");
+    if (labVideo) copyFileSync(labVideo, `${REC}/lab.webm`);
+    if (phoneVideo) copyFileSync(phoneVideo, `${REC}/phone.webm`);
+    writeFileSync(`${REC}/marks.json`, JSON.stringify(marks, null, 2));
+    console.log(`recordings + marks in ${REC}/`);
+  }
 }
 console.log(failed ? `${failed} step(s) failed` : `journey passed; screenshots in ${SHOTS}/`);
 process.exit(failed ? 1 : 0);

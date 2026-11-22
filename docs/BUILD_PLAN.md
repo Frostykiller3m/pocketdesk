@@ -177,6 +177,6 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
       install-host.sh and a production compose file.
 - [x] **M8-T2 · Docs** — README, SECURITY.md (isolation, MCP safety, wipe design and why
       crypto-shredding beats overwriting on SSDs), docs/mcp.md, eval table.
-- [ ] **M8-T3 · Demo + video** — invite-only demo with limits; 90 s video: QR login -> repo ->
-      Claude config -> code -> Claude Desktop via MCP -> recap on phone -> burn + raw-disk scan.
+- [~] **M8-T3 · Demo + video** (invite-only + limits, rough cut and shot list done; the real recording is yours) — invite-only demo with limits; 90 s video: QR login -> repo ->
+  Claude config -> code -> Claude Desktop via MCP -> recap on phone -> burn + raw-disk scan.
 - [ ] **M8-T4 · Submit** — 5 classmates try it, fix top 3 issues, submit.
