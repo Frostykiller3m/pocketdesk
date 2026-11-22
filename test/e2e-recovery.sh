@@ -31,6 +31,9 @@ W() { curl -s --noproxy '*' -H "Authorization: Bearer $TOKEN" -H 'content-type: 
 luks_headers() { $SCAN "$LOOP" $'LUKS\xba\xbe'; }
 
 cleanup() {
+  if [ "$fail" -ne 0 ] && [ -f "$WORK/worker.log" ]; then
+    echo "== worker log (last 80 lines)"; tail -n 80 "$WORK/worker.log" || true
+  fi
   [ -n "${WORKER_PID:-}" ] && sudo kill "$WORKER_PID" >/dev/null 2>&1 || true
   docker rm -f "pd-ws-$WS" >/dev/null 2>&1 || true
   docker network rm "pd-net-$WS" >/dev/null 2>&1 || true
@@ -96,7 +99,8 @@ sync; sudo sync
 
 echo "== 2. at rest"
 check "no plaintext on the raw disk while running" "$($SCAN "$LOOP" "$MARKER")" "0"
-W -X POST "$U/v1/workspaces/$WS/stop" >/dev/null
+stop_res=$(W -X POST "$U/v1/workspaces/$WS/stop")
+echo "  stop -> $stop_res"
 sync
 check "home locked after stop" "$(sudo cryptsetup status "pdhome-$OWNER" >/dev/null 2>&1 && echo open || echo locked)" "locked"
 check "no plaintext on the raw disk after stop" "$($SCAN "$LOOP" "$MARKER")" "0"
@@ -106,6 +110,7 @@ check "no plaintext in the backup repository" "$($SCAN "$STORE/backups" "$MARKER
 
 echo "== 3. after Burn"
 report=$(W -X POST -d '{"fullPasses":0}' "$U/v1/homes/$OWNER/burn")
+echo "  burn -> $report"
 check "burn erased the key slot" "$(echo "$report" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).keySlotsErased')" "1"
 check "burn deleted the backup snapshot" "$(echo "$report" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).backupSnapshotsDeleted')" "1"
 sync
