@@ -243,6 +243,7 @@ longer than `MAX_RUNTIME_HOURS` (8).
   `GET /v1/warm` reports it. Per-user pre-created containers aren't possible (home mount and
   network are fixed at create time). Low bandwidth: the desktop runs KasmVNC with dynamic quality
   (4–8), 24 fps and a 1080p cap. M6-T5 (Rust worker) is deferred.
+- **Release** (M8-T1): tag `vX.Y.Z` → `.github/workflows/release.yml` builds web, web-build, worker and the templates (amd64+arm64; desktop amd64), pushes to GHCR with build-provenance attestations, and publishes a release with `images.env` (every image by digest), the installer, pins, host compose, a source tarball and `SHA256SUMS`. `install-host.sh --release images.env` pulls those digests instead of building.
 - **No-trace** (M7-T4): `docs/no-trace.md` checklist; audits `evals/no-trace/no-trace.sh`
   (Linux/macOS) and `no-trace.ps1` (Windows; CI parses it and runs it on planted profiles) scan
   browser profiles for the host and user canaries. `test/e2e-no-trace.mjs`: real on-disk

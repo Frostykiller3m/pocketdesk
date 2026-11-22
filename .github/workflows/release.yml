@@ -1,0 +1,144 @@
+name: Release
+
+# Push a tag like v0.1.0: builds the images, pushes them to GHCR with build provenance, and
+# publishes a GitHub release with the host installer, compose file, pins and SHA256SUMS.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write # the release
+  packages: write # GHCR
+  id-token: write # provenance attestations
+  attestations: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              name: web,
+              file: infra/web.Dockerfile,
+              context: .,
+              platforms: "linux/amd64,linux/arm64",
+            }
+          - {
+              name: web-build,
+              file: infra/web.Dockerfile,
+              context: .,
+              target: build,
+              platforms: "linux/amd64,linux/arm64",
+            }
+          - {
+              name: worker,
+              file: infra/worker.Dockerfile,
+              context: .,
+              platforms: "linux/amd64,linux/arm64",
+            }
+          - {
+              name: python-ds,
+              file: templates/python-ds/Dockerfile,
+              context: templates/python-ds,
+              platforms: "linux/amd64,linux/arm64",
+            }
+          - {
+              name: node-web,
+              file: templates/node-web/Dockerfile,
+              context: templates/node-web,
+              platforms: "linux/amd64,linux/arm64",
+            }
+          - {
+              name: rust,
+              file: templates/rust/Dockerfile,
+              context: templates/rust,
+              platforms: "linux/amd64,linux/arm64",
+            }
+          - {
+              name: desktop,
+              file: templates/desktop/Dockerfile,
+              context: templates/desktop,
+              platforms: "linux/amd64",
+            }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        run: |
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "image=${{ env.REGISTRY }}/$owner/pocketdesk-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          platforms: ${{ matrix.platforms }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ github.ref_name }}
+            ${{ steps.meta.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.meta.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Record the digest
+        run: echo "${{ matrix.name }}=${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}" > digest-${{ matrix.name }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.name }}
+          path: digest-${{ matrix.name }}.txt
+
+  release:
+    needs: images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          merge-multiple: true
+      - name: Assemble assets
+        run: |
+          mkdir dist
+          # images.env: every image by digest, for install-host.sh --release
+          { echo "# Pocketdesk ${{ github.ref_name }} images (by digest)"; cat digest-*.txt; } > dist/images.env
+          cp infra/host/install-host.sh infra/host/pins.env infra/docker-compose.host.yml dist/
+          git archive --format=tar.gz --prefix=pocketdesk-${{ github.ref_name }}/ -o dist/pocketdesk-${{ github.ref_name }}.tar.gz HEAD
+          (cd dist && sha256sum * > SHA256SUMS)
+          cat dist/images.env dist/SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/* --verify-tag --title "Pocketdesk ${{ github.ref_name }}" --notes "$(cat <<'NOTES'
+          Install on Ubuntu 22.04/24.04 or WSL2 (see docs/host.md):
+
+          ```bash
+          tar xzf pocketdesk-${{ github.ref_name }}.tar.gz && cd pocketdesk-${{ github.ref_name }}
+          sha256sum -c ../SHA256SUMS --ignore-missing
+          sudo infra/host/install-host.sh --release ../images.env --domain pd.example.com --tunnel-token <token>
+          ```
+
+          Images are on GHCR with build provenance: `gh attestation verify oci://<image> --repo ${{ github.repository }}`.
+          NOTES
+          )"

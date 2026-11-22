@@ -17,6 +17,7 @@
 #   --skip-docker          use the Docker Engine that's already installed (e.g. CI runners)
 #   --volume-homes         plain Docker volumes instead of LUKS-encrypted homes (not recommended)
 #   --update-images        re-resolve image digests (otherwise the pinned ones are kept)
+#   --release <images.env> use a release's prebuilt images (by digest) instead of building
 #   --dry-run              print the steps and commands only
 set -euo pipefail
 
@@ -25,7 +26,7 @@ REPO="$(cd "$HERE/../.." && pwd)"
 # shellcheck source-path=SCRIPTDIR source=pins.env
 . "$HERE/pins.env"
 
-SKIP_DOCKER=0 DRY=0 GVISOR=1 HOMES=luks UPDATE_IMAGES=0 DOMAIN="" WS_DOMAIN="" TUNNEL_TOKEN="${TUNNEL_TOKEN:-}"
+RELEASE_IMAGES="" SKIP_DOCKER=0 DRY=0 GVISOR=1 HOMES=luks UPDATE_IMAGES=0 DOMAIN="" WS_DOMAIN="" TUNNEL_TOKEN="${TUNNEL_TOKEN:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
     --skip-docker) SKIP_DOCKER=1 ;;
     --volume-homes) HOMES=volume ;;
     --update-images) UPDATE_IMAGES=1 ;;
+    --release) RELEASE_IMAGES="${2:?}"; shift ;;
     --domain) DOMAIN="${2:?}"; shift ;;
     --ws-domain) WS_DOMAIN="${2:?}"; shift ;;
     --tunnel-token) TUNNEL_TOKEN="${2:?}"; shift ;;
@@ -227,7 +229,27 @@ control_network() {
     -o "com.docker.network.bridge.name=$CTL_BRIDGE" "$CTL_NET"
 }
 
+# Pull a release's images by digest and give them the local names the rest of the install uses.
+pull_release_images() {
+  step "Release images ($RELEASE_IMAGES)"
+  [ -f "$RELEASE_IMAGES" ] || die "no such file: $RELEASE_IMAGES"
+  local name ref local_name
+  while IFS='=' read -r name ref; do
+    case "$name" in ''|\#*) continue ;; esac
+    case "$ref" in *@sha256:*) ;; *) die "$name isn't pinned by digest: $ref" ;; esac
+    case "$name" in
+      web | worker) local_name="pocketdesk/$name:local" ;;
+      web-build) local_name="pocketdesk/web-build:local" ;;
+      *) local_name="pocketdesk/$name:latest" ;;
+    esac
+    run docker pull -q "$ref"
+    run docker tag "$ref" "$local_name"
+    note "$local_name <- $ref"
+  done <"$RELEASE_IMAGES"
+}
+
 build_images() {
+  if [ -n "$RELEASE_IMAGES" ]; then pull_release_images; return; fi
   step "Building images (web, worker, templates)"
   run docker build -q -f "$REPO/infra/web.Dockerfile" -t pocketdesk/web:local "$REPO"
   run docker build -q -f "$REPO/infra/web.Dockerfile" --target build -t pocketdesk/web-build:local "$REPO"

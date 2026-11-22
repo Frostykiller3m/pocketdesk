@@ -173,7 +173,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
 
 ## M8 — Release and submission
 
-- [ ] **M8-T1 · Release pipeline** — tag v0.1.0 builds/pushes images to GHCR, attaches
+- [x] **M8-T1 · Release pipeline** — tag v0.1.0 builds/pushes images to GHCR, attaches
       install-host.sh and a production compose file.
 - [ ] **M8-T2 · Docs** — README, SECURITY.md (isolation, MCP safety, wipe design and why
       crypto-shredding beats overwriting on SSDs), docs/mcp.md, eval table.
