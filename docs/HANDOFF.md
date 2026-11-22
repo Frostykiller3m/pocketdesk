@@ -1,20 +1,20 @@
 # Handoff: continuing Pocketdesk in Claude Code
 
-Built so far (M0–M7) in a Claude cowork session; continue with Claude Code using `/task <id>`.
+Built so far (M0–M8 tooling) in a Claude cowork session; continue with Claude Code using `/task <id>`.
 
 ## Status
 
-| Milestone                                    | State                                   |
-| -------------------------------------------- | --------------------------------------- |
-| M0 Foundations                               | done                                    |
-| M1 First workspace end to end                | done                                    |
-| M2 Encrypted storage, wipe, backups, secrets | done (see "verify first")               |
-| M3 Claude: repo setup, fixes, recaps, tour   | done (AI calls mocked: no API key here) |
-| M4 PWA, push, QR login, Lab mode             | done                                    |
-| M5 Bring your own AI (MCP + OAuth)           | done                                    |
-| M6 Host installer, tunnel, templates         | done (T5 Rust worker deferred)          |
-| M7 Hardening, E2E, evals                     | done (evals need a real key to score)   |
-| M8 Release, docs, demo, submit               | **next**: `/task M8-T1`                 |
+| Milestone                                    | State                                                   |
+| -------------------------------------------- | ------------------------------------------------------- |
+| M0 Foundations                               | done                                                    |
+| M1 First workspace end to end                | done                                                    |
+| M2 Encrypted storage, wipe, backups, secrets | done (see "verify first")                               |
+| M3 Claude: repo setup, fixes, recaps, tour   | done (AI calls mocked: no API key here)                 |
+| M4 PWA, push, QR login, Lab mode             | done                                                    |
+| M5 Bring your own AI (MCP + OAuth)           | done                                                    |
+| M6 Host installer, tunnel, templates         | done (T5 Rust worker deferred)                          |
+| M7 Hardening, E2E, evals                     | done (evals need a real key to score)                   |
+| M8 Release, docs, demo, submit               | T1–T2 done; T3 tooling done, video to record; T4 submit |
 
 Tests at handoff: 278 unit, 16 real-Docker, e2e lifecycle 38/38, routing 13/13, isolation 13/13,
 browser suites: PWA, QR sign-in + Lab mode, MCP/OAuth (incl. the official MCP Inspector).
