@@ -4,6 +4,10 @@ import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+
+// Needs a real POSIX shell (/bin/sh, executable shebang scripts on PATH): runs in CI and WSL,
+// skipped on plain Windows.
+const noPosixShell = process.platform === "win32";
 import { buildDockerfile, buildTag, setupScript } from "./build.js";
 import { FakeRuntime } from "./fake-runtime.js";
 import { ImageBuilder } from "./image-builder.js";
@@ -86,39 +90,42 @@ describe("setup script", () => {
     }
   });
 
-  it("runs clone, checkout and the approved commands in order (real sh, fake git)", () => {
-    const home = mkdtempSync(join(tmpdir(), "pd-setup-"));
-    const bin = join(home, "bin");
-    execFileSync("mkdir", ["-p", bin]);
-    writeFileSync(
-      join(bin, "git"),
-      '#!/bin/sh\nwhile [ "$1" = "-c" ]; do shift 2; done\n[ "$1" = clone ] && mkdir -p "$4/.git"\nexit 0\n',
-    );
-    chmodSync(join(bin, "git"), 0o755);
-    const out = execFileSync("/bin/sh", ["-s"], {
-      input: setupScript(req),
-      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
-    }).toString();
-    expect(out.split("\n").filter(Boolean)).toEqual([
-      "$ git clone https://github.com/me/app",
-      "$ checked out cccccccccccc",
-      "$ echo 'it''s' && echo two",
-      "its",
-      "two",
-      "$ false || echo recovered",
-      "recovered",
-      "$ setup finished",
-    ]);
-    expect(existsSync(join(home, "app/.git"))).toBe(true);
-    // second run doesn't clone again
-    const again = execFileSync("/bin/sh", ["-s"], {
-      input: setupScript(req),
-      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
-    }).toString();
-    expect(again).not.toContain("git clone");
-  });
+  it.skipIf(noPosixShell)(
+    "runs clone, checkout and the approved commands in order (real sh, fake git)",
+    () => {
+      const home = mkdtempSync(join(tmpdir(), "pd-setup-"));
+      const bin = join(home, "bin");
+      execFileSync("mkdir", ["-p", bin]);
+      writeFileSync(
+        join(bin, "git"),
+        '#!/bin/sh\nwhile [ "$1" = "-c" ]; do shift 2; done\n[ "$1" = clone ] && mkdir -p "$4/.git"\nexit 0\n',
+      );
+      chmodSync(join(bin, "git"), 0o755);
+      const out = execFileSync("/bin/sh", ["-s"], {
+        input: setupScript(req),
+        env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
+      }).toString();
+      expect(out.split("\n").filter(Boolean)).toEqual([
+        "$ git clone https://github.com/me/app",
+        "$ checked out cccccccccccc",
+        "$ echo 'it''s' && echo two",
+        "its",
+        "two",
+        "$ false || echo recovered",
+        "recovered",
+        "$ setup finished",
+      ]);
+      expect(existsSync(join(home, "app/.git"))).toBe(true);
+      // second run doesn't clone again
+      const again = execFileSync("/bin/sh", ["-s"], {
+        input: setupScript(req),
+        env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
+      }).toString();
+      expect(again).not.toContain("git clone");
+    },
+  );
 
-  it("stops at the first failing command", () => {
+  it.skipIf(noPosixShell)("stops at the first failing command", () => {
     const script = setupScript({ ...req, commands: ["echo one", "exit 3", "echo never"] });
     const home = mkdtempSync(join(tmpdir(), "pd-setup-"));
     execFileSync("mkdir", ["-p", join(home, "app/.git")]);

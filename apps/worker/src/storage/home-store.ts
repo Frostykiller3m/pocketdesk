@@ -1,4 +1,5 @@
-import { join } from "node:path";
+// POSIX paths always: these are Linux host paths (also when the tests run on Windows).
+import { join } from "node:path/posix";
 import { closeLuksVolume, HOME_UID, openLuksVolume, type LuksVolume } from "./luks.js";
 import type { BackupStore } from "./backup-store.js";
 import { must, type Runner } from "./runner.js";

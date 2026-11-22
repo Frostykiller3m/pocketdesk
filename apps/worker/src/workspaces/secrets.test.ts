@@ -1,6 +1,10 @@
 import { TemplateManifest } from "@pocketdesk/core";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+
+// Needs a real POSIX shell (/bin/sh, executable shebang scripts on PATH): runs in CI and WSL,
+// skipped on plain Windows.
+const noPosixShell = process.platform === "win32";
 import { VolumeHomeStore } from "../storage/home-store.js";
 import { FakeRuntime } from "./fake-runtime.js";
 import { envFile, isValidSecretName, shellQuote, writeSecrets } from "./secrets.js";
@@ -28,7 +32,7 @@ describe("secret names and quoting", () => {
     }
   });
 
-  it("quotes values so the shell sees exactly the original bytes", () => {
+  it.skipIf(noPosixShell)("quotes values so the shell sees exactly the original bytes", () => {
     const nasty = `it's $(rm -rf ~) \`x\` "q" \\ \n $HOME ;|&`;
     const out = execFileSync("/bin/sh", [
       "-c",

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+// POSIX paths always: these are Linux host paths (also when the tests run on Windows).
+import { join } from "node:path/posix";
 import { closeLuksVolume, openLuksVolume, type LuksVolume } from "./luks.js";
 import { must, type Runner } from "./runner.js";
 
