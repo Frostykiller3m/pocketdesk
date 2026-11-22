@@ -192,7 +192,7 @@ try {
       "npx",
       [
         "-y",
-        "@modelcontextprotocol/inspector@latest",
+        "@modelcontextprotocol/inspector@2.16.0",
         "--cli",
         `${BASE}/mcp`,
         "--transport",
