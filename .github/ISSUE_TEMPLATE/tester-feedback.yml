@@ -1,0 +1,36 @@
+name: Tester feedback
+description: You tried Pocketdesk for 15 minutes. Tell us what happened.
+labels: [feedback]
+body:
+  - type: dropdown
+    id: device
+    attributes:
+      label: Where did you sign in?
+      options: [Lab / shared computer (QR), My own laptop, Phone only]
+    validations: { required: true }
+  - type: checkboxes
+    id: tasks
+    attributes:
+      label: Which tasks did you finish?
+      options:
+        - label: Signed in with the QR code
+        - label: Created a workspace from a GitHub repo
+        - label: Ran code in the workspace
+        - label: Saw a recap after stopping
+        - label: Connected an AI app over MCP
+        - label: Burned a workspace / signed out of Lab mode
+  - type: textarea
+    id: stuck
+    attributes:
+      label: Where did you get stuck or confused?
+      description: The exact screen and what you expected instead. Screenshots help (no secrets!).
+    validations: { required: true }
+  - type: dropdown
+    id: again
+    attributes:
+      label: Would you use this on a lab computer?
+      options: [Yes, Maybe, No]
+  - type: textarea
+    id: why
+    attributes:
+      label: Why / what would change your answer?

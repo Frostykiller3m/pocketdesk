@@ -1,0 +1,20 @@
+name: Bug
+description: Something broke.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: where
+    attributes:
+      label: Browser, OS, template, and the time it happened
+  - type: markdown
+    attributes:
+      value: "Security problem? Don't file it here: use Security → Report a vulnerability (see SECURITY.md)."

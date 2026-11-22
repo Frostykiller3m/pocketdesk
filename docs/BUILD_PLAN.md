@@ -179,4 +179,4 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
       crypto-shredding beats overwriting on SSDs), docs/mcp.md, eval table.
 - [~] **M8-T3 · Demo + video** (invite-only + limits, rough cut and shot list done; the real recording is yours) — invite-only demo with limits; 90 s video: QR login -> repo ->
   Claude config -> code -> Claude Desktop via MCP -> recap on phone -> burn + raw-disk scan.
-- [ ] **M8-T4 · Submit** — 5 classmates try it, fix top 3 issues, submit.
+- [~] **M8-T4 · Submit** (tester guide, feedback form, triage sheet, changelog and submission draft ready; the testers and submitting are yours) — 5 classmates try it, fix top 3 issues, submit.
