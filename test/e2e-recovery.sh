@@ -99,7 +99,7 @@ sync; sudo sync
 
 echo "== 2. at rest"
 check "no plaintext on the raw disk while running" "$($SCAN "$LOOP" "$MARKER")" "0"
-stop_res=$(W -X POST "$U/v1/workspaces/$WS/stop")
+stop_res=$(W -X POST -d '{}' "$U/v1/workspaces/$WS/stop")  # W sends JSON; an empty body is a 400
 echo "  stop -> $stop_res"
 sync
 check "home locked after stop" "$(sudo cryptsetup status "pdhome-$OWNER" >/dev/null 2>&1 && echo open || echo locked)" "locked"

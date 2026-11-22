@@ -67,7 +67,17 @@ WORKER_PID=$!
   GITHUB_API_URL=http://127.0.0.1:4010 ANTHROPIC_BASE_URL=http://127.0.0.1:4011 ANTHROPIC_API_KEY=fake-key \
   npx next start -p 3000 >/tmp/journey-web.log 2>&1 &)
 sudo env WEB_UPSTREAM=127.0.0.1:3000 "$CADDY" run --config infra/Caddyfile --adapter caddyfile >/tmp/journey-caddy.log 2>&1 &
-for _ in $(seq 1 30); do curl -sk --noproxy '*' --resolve "$APP:443:127.0.0.1" -o /dev/null "https://$APP/api/health" && break; sleep 1; done
+# Wait for the stack (next start can be slow on a busy runner).
+up=0
+for _ in $(seq 1 90); do
+  curl -skf --noproxy '*' --resolve "$APP:443:127.0.0.1" -o /dev/null "https://$APP/api/health" && { up=1; break; }
+  sleep 1
+done
+if [ "$up" = 0 ]; then
+  echo "stack did not come up in 90 s"
+  for l in web worker caddy fakes; do echo "== /tmp/journey-$l.log"; tail -n 40 "/tmp/journey-$l.log" || true; done
+  exit 1
+fi
 
 echo "== journey"
 BASE_URL="https://$APP" DATABASE_URL="$DATABASE_URL" node test/journey.mjs

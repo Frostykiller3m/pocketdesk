@@ -65,7 +65,13 @@ WORKER_TOKEN="$TOKEN" TEMPLATES_DIR="$TPL" IMAGE_PREFIX=pocketdesk-itest PORT=40
   VAULT_MASTER_KEY="$(openssl rand -base64 32)" \
   IDLE_MINUTES=0.4 REAPER_INTERVAL_SECONDS=2 npx next start -p 3000 >/tmp/e2e-web.log 2>&1 &)
 sudo env WEB_UPSTREAM=127.0.0.1:3000 "$CADDY" run --config infra/Caddyfile --adapter caddyfile >/tmp/e2e-caddy.log 2>&1 &
-for _ in $(seq 1 30); do c -o /dev/null "https://$APP/api/health" && break; sleep 1; done
+# Wait for the stack (next start can be slow on a busy runner); without it every check is a 502.
+up=0; for _ in $(seq 1 90); do c -o /dev/null -f "https://$APP/api/health" && { up=1; break; }; sleep 1; done
+if [ "$up" = 0 ]; then
+  echo "stack did not come up in 90 s"
+  for l in web worker caddy; do echo "== /tmp/e2e-$l.log"; tail -n 40 "/tmp/e2e-$l.log" || true; done
+  exit 1
+fi
 
 A=(-b "__Secure-authjs.session-token=sess-alice" -H "Origin: https://$APP" -H "content-type: application/json")
 B=(-b "__Secure-authjs.session-token=sess-bob" -H "Origin: https://$APP")
