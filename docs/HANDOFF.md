@@ -13,8 +13,8 @@ Built so far (M0–M7) in a Claude cowork session; continue with Claude Code usi
 | M4 PWA, push, QR login, Lab mode             | done                                    |
 | M5 Bring your own AI (MCP + OAuth)           | done                                    |
 | M6 Host installer, tunnel, templates         | done (T5 Rust worker deferred)          |
-| M7 Hardening, E2E, evals                     | **next**: `/task M8-T1`                 |
-| M8 Release, docs, demo, submit               | to do                                   |
+| M7 Hardening, E2E, evals                     | done (evals need a real key to score)   |
+| M8 Release, docs, demo, submit               | **next**: `/task M8-T1`                 |
 
 Tests at handoff: 278 unit, 16 real-Docker, e2e lifecycle 38/38, routing 13/13, isolation 13/13,
 browser suites: PWA, QR sign-in + Lab mode, MCP/OAuth (incl. the official MCP Inspector).
