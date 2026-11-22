@@ -300,7 +300,7 @@ longer than `MAX_RUNTIME_HOURS` (8).
 
 ```bash
 pnpm install          # install
-pnpm dev              # full stack in docker compose (Postgres, MinIO, Caddy, web, worker)
+pnpm dev              # full stack in docker compose (Postgres, Caddy, web, worker)
 pnpm dev:down         # stop it
 pnpm dev:local        # web + worker on the host without Docker (for quick UI work)
 pnpm lint && pnpm typecheck && pnpm test && pnpm build   # what CI runs

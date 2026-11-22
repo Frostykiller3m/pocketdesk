@@ -31,18 +31,6 @@ services:
         condition: service_healthy
     networks: [internal]
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: pocketdesk
-      MINIO_ROOT_PASSWORD: pocketdesk-dev-secret
-    volumes:
-      - miniodata:/data
-    ports:
-      - "127.0.0.1:9001:9001" # MinIO console, localhost only
-    networks: [internal]
-
   worker:
     build:
       context: ..
@@ -55,7 +43,7 @@ services:
       # Dev default: plain volumes. LUKS homes need a Linux host with the worker running as root
       # (privileged here, or as a systemd service in M6).
       HOME_STORAGE: ${HOME_STORAGE:-volume}
-      # Backups only apply to LUKS homes; MinIO is the dev S3 target.
+      # Backups only apply to LUKS homes (a local path or any S3 endpoint, see .env.example).
       BACKUP_REPO: ${BACKUP_REPO:-}
     volumes:
       # The worker (only) talks to Docker. Workspaces never get this socket.
@@ -79,6 +67,10 @@ services:
       context: ..
       dockerfile: infra/web.Dockerfile
     env_file: ../.env
+    environment:
+      # This image is a production build, which turns magic links off unless EMAIL_DEV_LOG=1.
+      # The dev stack is local only, so print them: `docker compose ... logs web | grep callback`.
+      EMAIL_DEV_LOG: "1"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -108,5 +100,4 @@ networks:
 
 volumes:
   pgdata:
-  miniodata:
   caddydata:

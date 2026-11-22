@@ -52,7 +52,7 @@ Requirements: Node 20+, pnpm 10 (`corepack enable`), Docker 24+.
 ```bash
 pnpm install
 cp .env.example .env          # dev defaults; never commit real secrets
-pnpm dev                      # Postgres, MinIO, Caddy, web, worker
+pnpm dev                      # Postgres, Caddy, web, worker
 docker build -t pocketdesk/python-ds templates/python-ds
 ```
 
