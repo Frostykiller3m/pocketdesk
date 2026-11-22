@@ -175,7 +175,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
 
 - [x] **M8-T1 · Release pipeline** — tag v0.1.0 builds/pushes images to GHCR, attaches
       install-host.sh and a production compose file.
-- [ ] **M8-T2 · Docs** — README, SECURITY.md (isolation, MCP safety, wipe design and why
+- [x] **M8-T2 · Docs** — README, SECURITY.md (isolation, MCP safety, wipe design and why
       crypto-shredding beats overwriting on SSDs), docs/mcp.md, eval table.
 - [ ] **M8-T3 · Demo + video** — invite-only demo with limits; 90 s video: QR login -> repo ->
       Claude config -> code -> Claude Desktop via MCP -> recap on phone -> burn + raw-disk scan.
