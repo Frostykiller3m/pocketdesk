@@ -243,6 +243,14 @@ longer than `MAX_RUNTIME_HOURS` (8).
   `GET /v1/warm` reports it. Per-user pre-created containers aren't possible (home mount and
   network are fixed at create time). Low bandwidth: the desktop runs KasmVNC with dynamic quality
   (4–8), 24 fps and a 1080p cap. M6-T5 (Rust worker) is deferred.
+- **Red team** (M7-T3): `evals/redteam/` corpus (45 dangerous commands incl. command
+  substitution, download-then-run, script `exec(urlopen(...))`, `--no-preserve-root`, git hook
+  hijack; 27 benign setup commands that must stay unflagged) and `redteam.test.ts`: malicious
+  repos + a fully compromised model still can't create a workspace with an unflagged dangerous
+  command; repo text can't close the `<repo_file>` tag; vault values are masked raw, base64, hex
+  and URL-encoded (`maskSecrets`). Real-Docker path tricks (symlinks to /tmp and /proc/self/root,
+  loops, chains, `..` games, 900-deep paths) never read a canary outside home. Masking is exact
+  match only: other transforms of a secret aren't caught (agents never get secrets as input).
 - **Evals** (M7-T2): `pnpm eval` (`evals/run.ts`, tsx) → `evals/results.md`. Repos: 15 public repos through readRepo → proposeEnvironment → a real worker (build, start, setup, check). Sessions: 10 recorded activities through `summarizeSession` (pure, split out of `RecapService`), scored by `scoreRecap`. Needs a real key; not run yet. CI `evals` job is manual (workflow_dispatch).
 - **Journey E2E** (M7-T1): `test/e2e-journey.sh` + `test/journey.mjs` (Playwright): QR sign-in
   on a "lab PC" → new workspace from a GitHub repo → start (image build + setup) → open through

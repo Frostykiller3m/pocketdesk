@@ -36,6 +36,31 @@ export class ServiceError extends Error {
 
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 
+/**
+ * Replace secret values with •••, including the common encodings an agent might print them in
+ * (base64, hex, URL-encoded). Exact matches only: a secret split up or transformed some other way
+ * isn't caught, which is why secrets never go to agents in the first place.
+ */
+export function maskSecrets(text: string, secrets: string[]): string {
+  const forms = new Set<string>();
+  for (const v of secrets) {
+    if (v.length < 4) continue;
+    forms.add(v);
+    if (v.length >= 8) {
+      const b64 = Buffer.from(v).toString("base64");
+      forms.add(b64);
+      forms.add(b64.replace(/=+$/, ""));
+      forms.add(Buffer.from(v).toString("base64url"));
+      forms.add(Buffer.from(v).toString("hex"));
+      forms.add(encodeURIComponent(v));
+    }
+  }
+  // Longest first, so a value inside another's encoding is still replaced cleanly.
+  return [...forms]
+    .sort((a, b) => b.length - a.length)
+    .reduce((acc, f) => acc.split(f).join("•••"), text);
+}
+
 /** Public shape sent to the browser (no internal fields). */
 export function toView(w: WorkspaceRow) {
   return {
@@ -283,8 +308,7 @@ export class WorkspaceService {
   async mask(userId: string, lines: string[]): Promise<string[]> {
     const secrets: Record<string, string> =
       (await this.secretsFor?.(userId).catch(() => ({}))) ?? {};
-    const values = Object.values(secrets).filter((v) => v.length >= 4);
-    return lines.map((l) => values.reduce<string>((acc, v) => acc.split(v).join("•••"), l));
+    return lines.map((l) => maskSecrets(l, Object.values(secrets)));
   }
 
   /** Setup progress: live from the worker while running; persisted (masked) once finished. */
