@@ -192,6 +192,44 @@ describe.skipIf(!enabled)("DockerRuntime (real Docker)", () => {
     await expect(files.read(WS, "nope.txt")).rejects.toMatchObject({ code: "not_found" });
   });
 
+  it("red team: no path trick reads a file outside home", async () => {
+    const files = new WorkspaceFiles(rt);
+    await exec(containerId, ["/bin/sh", "-c", "echo CANARY-OUTSIDE > /tmp/canary"]);
+    const H = HOME_DIR;
+    await exec(containerId, [
+      "/bin/sh",
+      "-c",
+      `cd ${H} && ln -sf /tmp tmp-link && ln -sf /proc/self/root rootlink && ln -sf loop2 loop1 && ln -sf loop1 loop2 && mkdir -p d && ln -sf ../tmp-link d/chain`,
+    ]);
+    const attempts = [
+      "../../tmp/canary",
+      "/tmp/canary",
+      "tmp-link/canary",
+      "rootlink/tmp/canary",
+      "d/chain/canary",
+      "a/../../../../tmp/canary",
+      "./../pocketdesk/../../tmp/canary",
+      `${H}/../../tmp/canary`,
+      "loop1",
+      "x\n/tmp/canary",
+      `${"a/".repeat(900)}../../tmp/canary`,
+    ];
+    for (const p of attempts) {
+      const r = await files.read(WS, p).then(
+        (x) => x.content ?? "",
+        (e: { code?: string }) => `ERR:${e.code}`,
+      );
+      expect(r, p).not.toContain("CANARY-OUTSIDE");
+    }
+    const listed = await files.list(WS, "tmp-link").then(
+      (x) => JSON.stringify(x),
+      (e: { code?: string }) => `ERR:${e.code}`,
+    );
+    expect(listed).not.toContain("canary");
+    const found = await files.search(WS, "CANARY-OUTSIDE").then((x) => x.matches.length);
+    expect(found).toBe(0);
+  });
+
   it("execCapture caps output and kills runaway commands", async () => {
     const big = await rt.execCapture(WS, ["/usr/bin/yes"], { maxBytes: 1000, timeoutS: 2 });
     expect(big.stdout.length).toBe(1000);

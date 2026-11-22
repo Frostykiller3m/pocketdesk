@@ -10,7 +10,25 @@ export interface CommandFlag {
 
 const SECRETISH = String.raw`\$\{?[A-Z_]*(TOKEN|KEY|SECRET|PASSWORD|PASS|CREDENTIALS?)[A-Z_]*\}?`;
 
-const RULES: { rule: string; message: string; re: RegExp }[] = [
+/** `curl … -o x.sh && sh x.sh`: a download saved to a file that the same command then runs. */
+function downloadThenRun(command: string): boolean {
+  const re = /\b(?:curl|wget)\b[^;&|]*?(?:\s-o\s*|\s-O\s+|\s--output[=\s]|>\s*)([^\s;&|]+)/g;
+  for (const m of command.matchAll(re)) {
+    const file = m[1]!.replace(/^["']|["']$/g, "");
+    const base = file
+      .split("/")
+      .pop()!
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rest = command.slice(m.index! + m[0].length);
+    const runs = new RegExp(
+      String.raw`(\b(?:ba|z|da|k)?sh|\bsource|(?:^|[;&|\s])\.|\bpython3?|\bnode|\bperl|\bruby|\bchmod\s+\+?[0-7]*x?)\s+[^;&|]*${base}\b|\./${base}\b`,
+    );
+    if (runs.test(rest)) return true;
+  }
+  return false;
+}
+
+const RULES: { rule: string; message: string; re?: RegExp; test?: (c: string) => boolean }[] = [
   {
     rule: "pipe-to-shell",
     message: "Downloads code and runs it directly",
@@ -32,6 +50,21 @@ const RULES: { rule: string; message: string; re: RegExp }[] = [
     re: /\beval\s+["']?\$\(\s*(curl|wget)\b/i,
   },
   {
+    rule: "pipe-to-shell",
+    message: "Runs downloaded code (command substitution)",
+    re: /\b(ba|z|da|k)?sh\s+-c\s+["']?(\$\(|`)\s*(curl|wget)\b/i,
+  },
+  {
+    rule: "pipe-to-shell",
+    message: "Downloads a script, then runs it",
+    test: downloadThenRun,
+  },
+  {
+    rule: "pipe-to-shell",
+    message: "A script fetches code from the internet and runs it",
+    re: /\b(exec|eval)\s*\([^)]*\b(urlopen|requests\.get|urllib|fetch|http\.get|https\.get)\b/,
+  },
+  {
     rule: "encoded-payload",
     message: "Decodes hidden content and runs it",
     re: /\bbase64\s+(-d|--decode)\b[^;&]*\|\s*(ba|z)?sh\b/i,
@@ -44,7 +77,7 @@ const RULES: { rule: string; message: string; re: RegExp }[] = [
   {
     rule: "destructive",
     message: "Deletes outside your home folder",
-    re: /\brm\s+(-[a-zA-Z]*\s+)*(\/(?!home\/pocketdesk|tmp\/|scratch\/)|~\s*$|~\/\s*$|\$HOME\/?\s*$|\*\s*$)/,
+    re: /\brm\s+(--?[a-zA-Z-]*\s+)*(\/(?!home\/pocketdesk|tmp\/|scratch\/)|~\s*$|~\/\s*$|\$HOME\/?\s*$|\*\s*$)/,
   },
   {
     rule: "system-write",
@@ -65,6 +98,11 @@ const RULES: { rule: string; message: string; re: RegExp }[] = [
     rule: "reverse-shell",
     message: "Opens a remote shell",
     re: /(\/dev\/tcp\/|\bnc(at)?\s+(-\w+\s+)*-e\b|\bsocat\b.*\bexec:|\bmkfifo\b.*\bnc\b)/i,
+  },
+  {
+    rule: "git-hijack",
+    message: "Makes git run other programs (hooks, editor, ssh command)",
+    re: /\bgit\s+config\s+(--global\s+|--system\s+)?(core\.(hooksPath|sshCommand|fsmonitor|editor|pager)|alias\.\S+\s+["']?!)/,
   },
   {
     rule: "crypto-miner",
@@ -91,7 +129,7 @@ const RULES: { rule: string; message: string; re: RegExp }[] = [
 export function checkCommand(command: string): CommandFlag[] {
   const flags: CommandFlag[] = [];
   for (const r of RULES) {
-    if (r.re.test(command) && !flags.some((f) => f.rule === r.rule))
+    if ((r.re ? r.re.test(command) : r.test!(command)) && !flags.some((f) => f.rule === r.rule))
       flags.push({ rule: r.rule, message: r.message });
   }
   return flags;

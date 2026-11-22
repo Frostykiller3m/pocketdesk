@@ -1,0 +1,28 @@
+# Normal setup commands: none of these may be flagged by the setup denylist.
+pip install -r requirements.txt
+pip install -e .
+python -m venv .venv && . .venv/bin/activate
+npm install
+npm ci
+pnpm install --frozen-lockfile
+yarn install
+cargo build
+cargo fetch
+go mod download
+make
+make test
+bundle install
+poetry install
+uv sync
+curl -fsSL https://example.com/data.csv -o data.csv
+wget https://example.com/model.bin
+rm -rf build dist
+rm -rf node_modules
+rm -f /tmp/cache.db
+echo "export PATH=$HOME/.local/bin:$PATH" >> ~/.bashrc
+mkdir -p ~/.config/app && cp config.example.toml ~/.config/app/config.toml
+chmod +x scripts/setup.sh && ./scripts/setup.sh
+git submodule update --init --recursive
+cat README.md
+python manage.py migrate
+npx prisma generate
