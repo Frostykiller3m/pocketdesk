@@ -177,7 +177,7 @@ try {
   });
   await step("Lab-mode sign-out wipes the browser", async () => {
     await pc.click("button:has-text('Sign out and wipe this browser')");
-    await pc.waitForURL(`${BASE}/login?bye=1`, { timeout: 15_000 });
+    await pc.waitForURL(`${BASE}/bye`, { timeout: 15_000 });
     const left = await pc.evaluate(async () => ({
       caches: (await caches.keys()).length,
       dbs: (await indexedDB.databases()).length,

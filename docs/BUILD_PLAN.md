@@ -168,7 +168,7 @@ AI key: use the user's vault secret `ANTHROPIC_API_KEY` if present, else the ser
       sessions for recap quality; `pnpm eval` writes evals/results.md.
 - [x] **M7-T3 · Red team** — malicious repos + prompt injections never produce an unflagged
       dangerous command; MCP path-escape and secret-leak tests.
-- [ ] **M7-T4 · No-trace audit** — checklist + script on a Windows lab PC after Lab-mode
+- [x] **M7-T4 · No-trace audit** — checklist + script on a Windows lab PC after Lab-mode
       logout: 0 leftovers.
 
 ## M8 — Release and submission
