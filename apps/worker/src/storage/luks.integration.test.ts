@@ -139,7 +139,9 @@ describe.skipIf(!enabled)("LuksHomeStore.burn (real cryptsetup)", () => {
     });
     expect((await run("test", ["-e", image])).code).not.toBe(0);
     expect((await run("cryptsetup", ["status", store.paths(owner).mapper])).code).not.toBe(0);
-  });
+    // Format + a copy of the 1 GiB container + one full fsync'd random pass: well over the
+    // default 20 s on a CI runner's disk.
+  }, 180_000);
 });
 
 describe.skipIf(!enabled)("LuksScratchStore (real cryptsetup)", () => {

@@ -150,7 +150,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate dev compose file
-        run: docker compose -f infra/docker-compose.dev.yml config --quiet
+        # The dev stack reads ../.env; CI has none, so use the example (as the quick start does).
+        run: |
+          cp .env.example .env
+          docker compose -f infra/docker-compose.dev.yml config --quiet
 
   shell:
     runs-on: ubuntu-latest

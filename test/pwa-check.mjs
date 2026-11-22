@@ -31,7 +31,16 @@ for (const s of ["192x192/any", "512x512/any", "192x192/maskable", "512x512/mask
 check("manifest: shortcuts", manifest.shortcuts?.length === 2);
 check("manifest: share target -> /new?repo=", manifest.share_target?.params?.url === "repo");
 
-// Only signed-in pages register the worker: seed a user + session and open the dashboard.
+// Only signed-in pages register the worker. Check a signed-out page first: with a session,
+// /login redirects to the dashboard, which registers it.
+await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+check(
+  "signed-out pages don't register a worker",
+  (await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) ===
+    0,
+);
+
+// Then seed a user + session and open the dashboard.
 const require = createRequire(import.meta.url);
 const { default: postgres } = await import(
   require.resolve("postgres", { paths: [new URL("../apps/web", import.meta.url).pathname] })
@@ -50,12 +59,6 @@ await ctx.addCookies([
     httpOnly: true,
   },
 ]);
-await page.goto(`${BASE}/login`);
-check(
-  "signed-out pages don't register a worker",
-  (await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) ===
-    0,
-);
 await page.goto(`${BASE}/dashboard`);
 await page.evaluate(() => navigator.serviceWorker.ready);
 await page.goto(`${BASE}/offline`);
