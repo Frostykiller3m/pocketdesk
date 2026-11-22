@@ -4,6 +4,10 @@ import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// Needs a real POSIX shell (/bin/sh, executable shebang scripts on PATH): runs in CI and WSL,
+// skipped on plain Windows.
+const noPosixShell = process.platform === "win32";
 import { ClaudeStructured, type MessagesCreate } from "../ai/claude";
 import type { Db } from "../db/client";
 import { recaps, users } from "../db/schema";
@@ -52,42 +56,45 @@ describe("scrubSecrets", () => {
 });
 
 describe("collector script (real sh + git)", () => {
-  it("reports history, git state and recent files, and survives missing tools", () => {
-    const home = mkdtempSync(join(tmpdir(), "pd-collect-"));
-    writeFileSync(join(home, ".bash_history"), "cd stats\npython analyse.py\n");
-    const repo = join(home, "stats");
-    execFileSync("mkdir", ["-p", repo]);
-    const git = (...a: string[]) =>
-      execFileSync("git", a, {
-        cwd: repo,
-        env: {
-          ...process.env,
-          HOME: home,
-          GIT_AUTHOR_NAME: "a",
-          GIT_AUTHOR_EMAIL: "a@x",
-          GIT_COMMITTER_NAME: "a",
-          GIT_COMMITTER_EMAIL: "a@x",
-        },
-      });
-    git("init", "-q");
-    writeFileSync(join(repo, "analyse.py"), "print(1)\n");
-    git("add", ".");
-    git("commit", "-qm", "first analysis");
-    writeFileSync(join(repo, "analyse.py"), "print(2)\n");
-    const out = execFileSync("/bin/sh", ["-s"], {
-      input: COLLECT_SCRIPT,
-      env: { HOME: home, PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv,
-    }).toString();
-    expect(out).toContain("python analyse.py");
-    expect(out).toContain("first analysis");
-    expect(out).toMatch(/M analyse\.py/);
-    expect(out).toContain("stats/analyse.py");
-    const bare = execFileSync("/bin/sh", ["-s"], {
-      input: COLLECT_SCRIPT,
-      env: { HOME: home, PATH: "/nonexistent" } as unknown as NodeJS.ProcessEnv,
-    }).toString();
-    expect(bare).toContain("## git");
-  });
+  it.skipIf(noPosixShell)(
+    "reports history, git state and recent files, and survives missing tools",
+    () => {
+      const home = mkdtempSync(join(tmpdir(), "pd-collect-"));
+      writeFileSync(join(home, ".bash_history"), "cd stats\npython analyse.py\n");
+      const repo = join(home, "stats");
+      execFileSync("mkdir", ["-p", repo]);
+      const git = (...a: string[]) =>
+        execFileSync("git", a, {
+          cwd: repo,
+          env: {
+            ...process.env,
+            HOME: home,
+            GIT_AUTHOR_NAME: "a",
+            GIT_AUTHOR_EMAIL: "a@x",
+            GIT_COMMITTER_NAME: "a",
+            GIT_COMMITTER_EMAIL: "a@x",
+          },
+        });
+      git("init", "-q");
+      writeFileSync(join(repo, "analyse.py"), "print(1)\n");
+      git("add", ".");
+      git("commit", "-qm", "first analysis");
+      writeFileSync(join(repo, "analyse.py"), "print(2)\n");
+      const out = execFileSync("/bin/sh", ["-s"], {
+        input: COLLECT_SCRIPT,
+        env: { HOME: home, PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv,
+      }).toString();
+      expect(out).toContain("python analyse.py");
+      expect(out).toContain("first analysis");
+      expect(out).toMatch(/M analyse\.py/);
+      expect(out).toContain("stats/analyse.py");
+      const bare = execFileSync("/bin/sh", ["-s"], {
+        input: COLLECT_SCRIPT,
+        env: { HOME: home, PATH: "/nonexistent" } as unknown as NodeJS.ProcessEnv,
+      }).toString();
+      expect(bare).toContain("## git");
+    },
+  );
 });
 
 describe("recaps", () => {
