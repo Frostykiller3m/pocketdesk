@@ -105,7 +105,3 @@ CI also runs:
 - the PWA, QR, MCP and no-trace browser tests;
 - the Windows no-trace audit.
 
-## Status
-
-v0.1, built for Anthropic's project submission. Things that need a real environment are listed in
-[docs/HANDOFF.md](docs/HANDOFF.md): a real Claude key for the evals, a real host, phones.
